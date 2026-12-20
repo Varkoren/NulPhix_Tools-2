@@ -1,4 +1,3 @@
-# tag_matrix.py - read-only: compare table data endpoints
 import re
 import hashlib
 import requests

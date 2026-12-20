@@ -1,4 +1,3 @@
-# crawl_fw.py - login then dump firewall page + its endpoints
 import re
 import hashlib
 import requests
@@ -11,7 +10,6 @@ PASS = "admin"
 s = requests.Session()
 s.verify = False
 
-# login
 j = s.get(GW + "/?_type=loginData&_tag=login_entry", timeout=8).json()
 sess = j.get("sess_token", "")
 tok = re.sub(r"<[^>]+>", "", s.get(GW + "/?_type=loginData&_tag=login_token", timeout=8).text).strip()
@@ -23,7 +21,6 @@ print("login:", j.get("login_need_refresh"), "| token:", j.get("sess_token", "")
 if not j.get("login_need_refresh"):
     print("[-] не зашёл"); raise SystemExit
 
-# тянем страницу firewall разными способами
 candidates = [
     "/?_type=menuData&_tag=firewall_homepage_lua",
     "/?_type=menuView&_tag=firewall_homepage_lua",
@@ -42,7 +39,6 @@ for i, url in enumerate(candidates):
     except Exception as e:
         print(url, "err", e)
 
-# все теги/типы и ajax-строки из собранного
 print("\n=== all _tag ===")
 print(sorted(set(re.findall(r"_tag=([\w\-]+)", dump))))
 print("\n=== all _type ===")

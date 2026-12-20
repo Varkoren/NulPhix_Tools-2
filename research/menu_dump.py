@@ -1,4 +1,3 @@
-# menu_dump.py - дерево меню и все page-id
 import re
 import hashlib
 import requests
@@ -19,7 +18,6 @@ j = s.post(GW + "/?_type=loginData&_tag=login_entry", timeout=8,
 print("login:", j)
 s.get(GW + "/", timeout=10)
 
-# меню
 for url in ("/?_type=menuData", "/?_type=menuData&_tag=menu"):
     r = s.get(GW + url, timeout=8)
     print(f"\n=== GET {url} -> {r.status_code} len={len(r.text)}")
@@ -29,7 +27,6 @@ for url in ("/?_type=menuData", "/?_type=menuData&_tag=menu"):
     else:
         print(body[:3000])
 
-# все page-id из главной
 app = open("app.html").read()
 print("\n=== menu ids from app.html ===")
 for pat in (r'openLink\(["\']([^"\']+)', r'_tag=([\w\-]+)',
@@ -38,7 +35,6 @@ for pat in (r'openLink\(["\']([^"\']+)', r'_tag=([\w\-]+)',
     for v in sorted(set(re.findall(pat, app))):
         print(f"  [{pat[:12]}] {v}")
 
-# все страницы, что упоминает меню
 print("\n=== all _lua tags in app ===")
 for v in sorted(set(re.findall(r"([a-z0-9_]+_lua)", app))):
     print(" ", v)

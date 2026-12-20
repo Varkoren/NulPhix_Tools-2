@@ -1,4 +1,3 @@
-# app_probe.py - login, save app page, live token, menu tree
 import re
 import hashlib
 import requests
@@ -10,7 +9,6 @@ s = requests.Session()
 s.verify = False
 s.headers["User-Agent"] = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 
-# login
 j = s.get(GW + "/?_type=loginData&_tag=login_entry", timeout=8).json()
 sess = j["sess_token"]
 tok = re.sub(r"<[^>]+>", "", s.get(GW + "/?_type=loginData&_tag=login_token", timeout=8).text).strip()
@@ -20,18 +18,15 @@ r = s.post(GW + "/?_type=loginData&_tag=login_entry", timeout=8,
                  "_sessionTOKEN": sess})
 print("login:", r.json())
 
-# главная приложения
 app = s.get(GW + "/", timeout=10).text
 with open("app.html", "w") as f:
     f.write(app)
 print("app len:", len(app), "| login form:", "loginWrapper" in app)
 
-# живой токен из страницы
 m = re.search(r'name="_sessionTOKEN"[^>]*value="([^"]+)"', app)
 live = m.group(1) if m else ""
 print("live token:", live)
 
-# меню
 print("\n=== _tag ===")
 print(sorted(set(re.findall(r"_tag=([\w\-]+)", app))))
 print("\n=== _type ===")
@@ -43,7 +38,6 @@ print("\n=== menu tree names ===")
 for t in sorted(set(re.findall(r"(?:menu|Menu)\w*\s*[:=]\s*[\"']([^\"']+)", app))):
     print(" ", t)
 
-# пробуем menuData с живым токеном
 for url in (
     f"/?_type=menuData&_tag=firewall_homepage_lua&_sessionTOKEN={live}",
     f"/?_type=menuData&_tag=firewall_homepage_lua&token={live}",

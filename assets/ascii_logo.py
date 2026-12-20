@@ -1,4 +1,3 @@
-# ascii_logo.py — logo.jpg/png -> ASCII, кладёт logo.txt (пути относительно assets/)
 import os
 import sys
 
@@ -9,7 +8,7 @@ SRC = next((os.path.join(HERE, n) for n in ("logo.png", "../logo.png", "logo.jpg
             if os.path.exists(os.path.join(HERE, n))), os.path.join(HERE, "logo.jpg"))
 OUT = os.path.join(HERE, "logo.txt")
 WIDTH = 90
-RAMP = " .:-=+*#%@"   # от тёмного к светлому
+RAMP = " .:-=+*#%@"
 
 
 def to_ascii(path, width):
@@ -18,7 +17,6 @@ def to_ascii(path, width):
         img = Image.new("L", source.size)
         img.paste(rgba.convert("L"), mask=rgba.getchannel("A"))
     w, h = img.size
-    # символ выше, чем шире -> жмём высоту
     new_h = max(1, int((h / w) * width * 0.5))
     img = img.resize((width, new_h))
     px = img.load()

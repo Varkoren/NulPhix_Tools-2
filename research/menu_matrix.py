@@ -1,4 +1,3 @@
-# menu_matrix.py - read-only: figure out what menuData needs
 import re
 import hashlib
 import requests
@@ -52,7 +51,6 @@ probe("G +token+referer+xrw", "GET", urlf + "&_sessionTOKEN=" + live,
 probe("H cookie _sessionTOKEN", "GET", urlf, cookies={"_sessionTOKEN": live})
 probe("I header _sessionTOKEN", "GET", urlf, headers={"_sessionTOKEN": live})
 
-# POST variants
 probe("J POST token only", "POST", urlf, data={"_sessionTOKEN": live})
 probe("K POST token+IF_ACTION=Apply(empty)", "POST", urlf,
       data={"IF_ACTION": "Apply", "_sessionTOKEN": live})
@@ -63,9 +61,7 @@ probe("L2 POST token form-encoded explicit", "POST", urlf,
       data="_sessionTOKEN=" + live,
       headers={"Content-Type": "application/x-www-form-urlencoded"})
 
-# maybe menuView of data page?
 probe("M menuView urlfilter_m.lua", "GET", GW + "/?_type=menuView&_tag=firewall_urlfilter_m.lua")
 probe("N hiddenData firewall", "GET", GW + "/?_type=hiddenData&_tag=firewall")
 
-# check token after root
 print("cookies end:", s.cookies.get_dict())

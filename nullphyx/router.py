@@ -1,4 +1,3 @@
-# router.py — клиент панели LuQUID (Huawei/ZTE ONT): логин, menuView/menuData
 import base64
 import hashlib
 import os
@@ -19,7 +18,6 @@ requests.packages.urllib3.disable_warnings()
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
       "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
 
-# типовые адреса домашних роутеров/ONT (проверяются после шлюза по умолчанию)
 COMMON_PANELS = ("192.168.1.1", "192.168.0.1", "192.168.8.1",
                  "192.168.100.1", "10.0.0.1")
 
@@ -37,10 +35,7 @@ OSSL_PUB = os.path.join(tempfile.gettempdir(), "nulphyx_luq_pub.pem")
 TOKEN_RE = re.compile(r'_sessionTmpToken\s*=\s*"((?:\\x[0-9a-fA-F]{2})+)"')
 
 
-# --- вспомогательные разборы -------------------------------------------------
-
 def page_token(html):
-    """Последний _sessionTmpToken на странице (он же актуальный)."""
     toks = []
     for m in TOKEN_RE.finditer(html or ""):
         toks.append("".join(chr(int(h, 16))
@@ -49,7 +44,6 @@ def page_token(html):
 
 
 def rsa_encrypt(text):
-    """RSA PKCS1v1.5 (base64) — как asyEncode() в JS (ключ панели)."""
     if not os.path.exists(OSSL_PUB):
         with open(OSSL_PUB, "w") as f:
             f.write(PUBKEY)
@@ -63,7 +57,6 @@ def rsa_encrypt(text):
 
 
 def check_header(post_body):
-    """Check = RSA(PKCS1v1.5, sha256_hex(body)) — как asyEncode()+sha256() в JS."""
     digest_hex = hashlib.sha256(post_body.encode("utf-8")).hexdigest()
     return rsa_encrypt(digest_hex)
 
@@ -100,8 +93,6 @@ def xml_status(xml_text):
     return ok, (err or "?"), eid, iid
 
 
-# --- сеть -------------------------------------------------------------------
-
 def default_gateway():
     try:
         if sys.platform == "darwin":
@@ -121,7 +112,6 @@ def default_gateway():
 
 
 def local_ip(gw):
-    """IP мака в направлении gw (за Tenda это адрес в подсети Tenda, не LAN ONT)."""
     try:
         sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
@@ -137,7 +127,6 @@ def local_ip(gw):
 
 
 def local_mac(gw=None):
-    """MAC-адрес интерфейса, через который идёт трафик к gw (en0 на macOS)."""
     gw = gw or default_gateway()
     try:
         if sys.platform == "darwin":
@@ -168,10 +157,7 @@ def tcp_open(ip, port=80, timeout=1.2):
         return False
 
 
-# --- клиент роутера ----------------------------------------------------------
-
 class Router:
-    """Клиент явно указанной панели. Занятую сессию не прерывает."""
 
     def __init__(self, gw, user=ADMIN_USER, password=ADMIN_PASS):
         self.gw = gw
@@ -180,7 +166,6 @@ class Router:
         self.password = password
         self.s = None
 
-    # --- вход ---
 
     def _post_creds(self, s, sess):
         r = s.get(self.base + "/?_type=loginData&_tag=login_token", timeout=8)
@@ -201,7 +186,7 @@ class Router:
             try:
                 j = r.json()
             except ValueError:
-                return "not_luq", None  # это не LuQUID (например, Tenda)
+                return "not_luq", None
             sess = j.get("sess_token", "")
             if not sess or not self._post_creds(s, sess):
                 return "retry", None
@@ -234,7 +219,6 @@ class Router:
         self.s = None
         return self.login()
 
-    # --- запросы к панели ---
 
     @staticmethod
     def _bad(text):
@@ -249,7 +233,6 @@ class Router:
         return page_token(r.text)
 
     def get_data(self, view, tag, extra="", retries=4, want_token=False):
-        """GET menuData с автоперелогином. Возвращает xml-текст (или (xml, token))."""
         last = ""
         for attempt in range(retries):
             if not self.ensure():
@@ -269,7 +252,6 @@ class Router:
         return ("", "") if want_token else ""
 
     def post(self, view, tag, fields, retries=4):
-        """POST в menuData с подписью Check (tag — имя lua-обработчика)."""
         last = ""
         for attempt in range(retries):
             if not self.ensure():
@@ -345,7 +327,6 @@ def router_candidates(preferred=None):
 
 
 def probe_luq(ip, timeout=1.2):
-    """Быстрая проверка без входа: отвечает ли адрес как панель LuQUID."""
     try:
         r = requests.get(f"http://{ip}/?_type=loginData&_tag=login_entry",
                          timeout=timeout, verify=False, headers={"User-Agent": UA})
@@ -356,7 +337,6 @@ def probe_luq(ip, timeout=1.2):
 
 
 def find_router(preferred=None, log=None):
-    """Ищет панель LuQUID и пробует вход ADMIN_USER/ADMIN_PASS (admin/admin)."""
     candidates = router_candidates(preferred)
     if not candidates:
         if log:
@@ -367,7 +347,7 @@ def find_router(preferred=None, log=None):
             if log:
                 log(f"  {gw}: порт 80 закрыт — пропускаю")
             continue
-        r = Router(gw)  # ADMIN_USER / ADMIN_PASS из config (admin/admin)
+        r = Router(gw)
         if r.login():
             if log:
                 log(f"  панель LuQUID: {gw} — вход {r.user}/{'*' * len(r.password)} выполнен")

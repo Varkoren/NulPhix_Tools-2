@@ -1,4 +1,3 @@
-# dns_test.py - add one harmless host entry (with RSA Check header), check resolution, delete it
 import re
 import base64
 import subprocess
@@ -95,7 +94,6 @@ try:
 except Exception as e:
     print("dig err:", e)
 
-# cleanup: delete any entry named example.com
 for inst in re.findall(r"<Instance>(.*?)</Instance>", after):
     host = re.search(r"<ParaName>HostName</ParaName><ParaValue>([^<]*)</ParaValue>", inst)
     iid = re.search(r"<ParaName>_InstID</ParaName><ParaValue>([^<]*)</ParaValue>", inst)

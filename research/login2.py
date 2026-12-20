@@ -1,4 +1,3 @@
-# login2.py - LuQUID: token + sha256 login, then crawl endpoints
 import re
 import json
 import hashlib
@@ -12,7 +11,6 @@ PASS = "admin"
 s = requests.Session()
 s.verify = False
 
-# 1) session token
 r = s.get(GW + "/?_type=loginData&_tag=login_entry", timeout=8)
 print("entry status:", r.status_code, "| ct:", r.headers.get("content-type"))
 sess = ""
@@ -22,7 +20,6 @@ except Exception:
     print("entry not json:", r.text[:200])
 print("sess_token:", sess[:16])
 
-# 2) login token (xml/text)
 r = s.get(GW + "/?_type=loginData&_tag=login_token", timeout=8)
 raw = r.text
 token = re.sub(r"<[^>]+>", "", raw).strip()
@@ -30,11 +27,9 @@ if not token:
     token = raw.strip()
 print("login_token:", token[:32], "| len", len(token))
 
-# 3) hash = sha256(password + token)
 pwd_hash = hashlib.sha256((PASS + token).encode("utf-8")).hexdigest()
 print("hash:", pwd_hash[:24], "...")
 
-# 4) login POST
 data = {
     "action": "login",
     "Password": pwd_hash,
@@ -58,7 +53,6 @@ except Exception:
     pass
 
 if logged:
-    # краулим все эндпоинты и меню
     tags, types, links = set(), set(), set()
     for page in ("/", "/?_type=menuData&_tag=menu_entry",
                  "/?_type=homeData&_tag=home_entry"):
@@ -78,7 +72,6 @@ if logged:
     for l in sorted(links)[:40]:
         print(" ", l)
 
-    # ищем что-нибудь про filter/access/url
     print("\n=== filter-ish endpoints ===")
     for v in sorted(types | tags | links):
         if re.search(r"filter|url|access|block|acl|parental", v, re.I):

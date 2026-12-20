@@ -1,4 +1,3 @@
-# inspect.py - контекст AjaxPageGet/menuData + пробные запросы
 import re
 import hashlib
 import requests
@@ -24,7 +23,6 @@ print("\n=== ctx menuView ===")
 for m in re.finditer(r"menuView", app):
     print("-", " ".join(app[max(0, m.start() - 120):m.start() + 200].split())[:320])
 
-# логин
 s = requests.Session()
 s.verify = False
 s.headers["User-Agent"] = "Mozilla/5.0 Chrome/120"
@@ -35,7 +33,7 @@ j = s.post(GW + "/?_type=loginData&_tag=login_entry", timeout=8,
            data={"action": "login", "Password": pwd, "Username": "admin",
                  "_sessionTOKEN": j["sess_token"]}).json()
 print("\nlogin:", j)
-s.get(GW + "/", timeout=10)  # прогрев
+s.get(GW + "/", timeout=10)
 
 hdr = {"X-Requested-With": "XMLHttpRequest", "Referer": GW + "/"}
 tries = [

@@ -1,4 +1,3 @@
-# dns_variants.py - try which hostname/IP forms the DNS host table accepts, then clean up
 import re
 import base64
 import tempfile
@@ -78,7 +77,6 @@ for host, ip in variants:
 
 print("\nhosts now:", hosts())
 
-# clean up everything in DNS list (it was empty before)
 T = fresh()
 h = hosts()
 for inst in re.findall(r"<Instance>(.*?)</Instance>", h):
@@ -89,7 +87,6 @@ for inst in re.findall(r"<Instance>(.*?)</Instance>", h):
         print("DEL", iid.group(1), "->", short(r.text))
 print("hosts after cleanup:", hosts())
 
-# test resolution
 for name in ("example.com", "nulphyxtest", "nulphyxtest.local", "nulphyxtest.lan"):
     try:
         out = subprocess.run(["dig", "@192.168.1.1", name, "A", "+short", "+time=2", "+tries=1"],

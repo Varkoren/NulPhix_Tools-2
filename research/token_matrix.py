@@ -1,4 +1,3 @@
-# token_matrix.py - read-only: rolling _sessionTmpToken investigation
 import re
 import hashlib
 import requests
@@ -46,7 +45,6 @@ probe("1 GET urlf plain", "GET", urlf)
 T2 = probe("2 GET urlf ?_sessionTOKEN=T", "GET", urlf + "&_sessionTOKEN=" + T)
 probe("3 GET urlf ?token=T", "GET", urlf + "&token=" + T)
 
-# refresh the filter page fragment to get a fresh token from it
 frag = s.get(GW + "/?_type=menuView&_tag=filterCriteria", timeout=10).text
 ft = tokens_in(frag)
 print("\nfilterCriteria tokens:", ft)
@@ -56,7 +54,6 @@ probe("4 GET urlf plain (after frag)", "GET", urlf)
 probe("5 GET urlf ?_sessionTOKEN=TF", "GET", urlf + "&_sessionTOKEN=" + TF)
 probe("6 POST urlf _sessionTOKEN=TF", "POST", urlf, data={"_sessionTOKEN": TF})
 
-# maybe refetch fragment each time and immediately call data URL
 for tag, data_tag in (("firewall", "firewall_dos_lua.lua"), ("dns", "dns_hostname_lua.lua")):
     frag = s.get(GW + f"/?_type=menuView&_tag={tag}", timeout=10).text
     tt = tokens_in(frag)

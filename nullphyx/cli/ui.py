@@ -1,4 +1,3 @@
-"""Matrix rain and a terminal-sized logo reveal."""
 import random
 import shutil
 import sys
@@ -9,20 +8,19 @@ from .logo import raster, render, RESET
 
 
 def matrix_rain(duration):
-    """Цифровой дождь в зелёном стиле, ~15 fps, ровно duration секунд."""
     cols, rows = shutil.get_terminal_size(fallback=(100, 36))
-    cols = max(1, cols - 1)      # весь экран, без искусственного ограничения
-    rows = max(1, rows - 1)      # последняя строка пустая — без прокрутки
+    cols = max(1, cols - 1)
+    rows = max(1, rows - 1)
     digits = "0123456789"
 
     head = "\033[1;38;5;231m"
     shades = [
-        "\033[0m",              # 0 - пусто
-        "\033[38;5;28m",        # 1 - хвост
-        "\033[38;5;40m",        # 2
-        "\033[38;5;46m",        # 3
-        "\033[1;38;5;46m",      # 4 - яркий хвост
-        head,                   # 5 - голова
+        "\033[0m",
+        "\033[38;5;28m",
+        "\033[38;5;40m",
+        "\033[38;5;46m",
+        "\033[1;38;5;46m",
+        head,
     ]
 
     def make_drop(x, current_rows, speeds, max_len):
@@ -44,7 +42,6 @@ def matrix_rain(duration):
     sys.stdout.write("\033[2J\033[H")
     while time.monotonic() < end:
         started = time.monotonic()
-        # если окно развернули/изменили во время дождя — перестраиваем под новый размер
         cur_cols, cur_rows = shutil.get_terminal_size(fallback=(cols, rows))
         cur_cols = max(1, cur_cols - 1)
         cur_rows = max(1, cur_rows - 1)
@@ -93,8 +90,6 @@ def matrix_rain(duration):
             time.sleep(delay)
 
 
-# --- логотип и заставка -------------------------------------------------------
-
 def write_logo():
     size = None
     for frame in range(15):
@@ -136,8 +131,6 @@ def boot():
         sys.stdout.write(RESET + "\033[2J\033[H\033[?25h")
         sys.stdout.flush()
 
-
-# --- заголовки разделов -------------------------------------------------------
 
 def section(title, subtitle=""):
     print()

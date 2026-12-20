@@ -1,4 +1,3 @@
-# urlfilter_sub_test.py - does rule "example.com" block subdomains? how many rules fit? then cleanup
 import re, time, subprocess
 import main
 
@@ -47,13 +46,11 @@ def set_global(on):
     return post(GLOBAL, f, token())
 
 
-# add rule example.com
 ok, iid, txt = add_rule("NULPHYXT", "example.com")
 print("add example.com:", ok, iid, txt[:200])
 g = set_global(1)
 print("global on:", "IF_ERRORID>0<" in g.text)
 
-# wait a moment for rules to take effect
 time.sleep(1)
 tests = [
     ("apex        ", "https://example.com/"),
@@ -67,10 +64,8 @@ tests = [
 for label, url in tests:
     print(label, url, "->", curl(url))
 
-# cleanup test rule
 print("del:", "IF_ERRORID>0<" in del_rule(iid, "NULPHYXT", "example.com").text)
 
-# capacity probe: add dummy rules until fail or 40, then delete all
 names = []
 for i in range(1, 41):
     nm = f"NXPROBE{i}"

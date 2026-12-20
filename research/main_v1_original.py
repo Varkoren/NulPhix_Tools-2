@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-# main.py - NULPHYX locker (URL filter + DNS block, rollback, matrix boot)
 import os
 import re
 import sys
@@ -36,14 +34,9 @@ ADMIN_PASS = "admin"
 DEFAULT_GW = "192.168.1.1"
 STATE_FILE = "state.json"
 
-# Лимиты прошивки роутера (проверено вживую): 50 URL-правил и 50 DNS-записей.
 MAX_URL_RULES = 50
 MAX_DNS_HOSTS = 50
 
-# Домены блокируются двумя контурами:
-#  1) URL-фильтр роутера (режет и HTTPS, не зависит от DNS-кэша/DoH);
-#  2) DNS-таблица (domain -> IP мака) как страховка и для точных имён.
-# Порядок доменов = приоритет при заполнении лимитов роутера.
 APPS = {
     "example/testsite": [
         "example.com", "www.example.com",
@@ -258,7 +251,6 @@ FALLBACK_LOGO = r"""
  ╚═╝  ╚═══╝ ╚═════╝ ╚══════╝╚═╝     ╚═╝  ╚═╝   ╚═╝   ╚═╝  ╚═╝
 """
 
-# --- LuQUID (панель роутера) ------------------------------------------------
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
       "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
@@ -289,8 +281,6 @@ def clear():
     os.system("cls" if os.name == "nt" else "clear")
 
 
-# --- заставка ---------------------------------------------------------------
-
 def load_logo_lines():
     try:
         with open("logo.txt") as f:
@@ -305,7 +295,6 @@ def load_logo_lines():
 
 
 def fit_logo(lines):
-    """Подгоняет логотип только по ширине терминала (высота может прокручиваться)."""
     cols, rows = shutil.get_terminal_size(fallback=(100, 36))
     max_w = max(24, cols - 2)
     natural_w = max((len(line) for line in lines), default=0)
@@ -327,7 +316,6 @@ def fit_logo(lines):
 
 
 def logo_row_color(y, total):
-    # мягкий градиент: светло-зелёный сверху -> глубокий зелёный снизу
     ratio = (y / max(1, total - 1)) if total > 1 else 0.0
     if ratio < 0.28:
         return "\033[1;38;5;120m"
@@ -339,20 +327,19 @@ def logo_row_color(y, total):
 
 
 def matrix_rain(duration):
-    """Цифровой дождь в зелёном стиле, ~15 fps, ровно duration секунд."""
     cols, rows = shutil.get_terminal_size(fallback=(100, 36))
-    cols = max(30, cols - 1)      # весь экран, без искусственного ограничения
-    rows = max(12, rows - 1)      # последняя строка пустая — без прокрутки
+    cols = max(30, cols - 1)
+    rows = max(12, rows - 1)
     digits = "0123456789"
 
     head = "\033[1;38;5;231m"
     shades = [
-        "\033[0m",              # 0 - пусто
-        "\033[38;5;28m",        # 1 - хвост
-        "\033[38;5;40m",        # 2
-        "\033[38;5;46m",        # 3
-        "\033[1;38;5;46m",      # 4 - яркий хвост
-        head,                   # 5 - голова
+        "\033[0m",
+        "\033[38;5;28m",
+        "\033[38;5;40m",
+        "\033[38;5;46m",
+        "\033[1;38;5;46m",
+        head,
     ]
 
     def make_drop(x, current_rows, speeds, max_len):
@@ -374,7 +361,6 @@ def matrix_rain(duration):
     sys.stdout.write("\033[2J\033[H")
     while time.monotonic() < end:
         started = time.monotonic()
-        # если окно развернули/изменили во время дождя — перестраиваем под новый размер
         cur_cols, cur_rows = shutil.get_terminal_size(fallback=(cols, rows))
         cur_cols = max(30, cur_cols - 1)
         cur_rows = max(12, cur_rows - 1)
@@ -480,8 +466,6 @@ def boot():
         sys.stdout.flush()
 
 
-# --- сеть -------------------------------------------------------------------
-
 def find_gateway():
     try:
         if sys.platform == "darwin":
@@ -500,7 +484,6 @@ def find_gateway():
 
 
 def local_ip(gw):
-    """IP мака в LAN — на него указывают заблокированные домены."""
     try:
         sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
@@ -530,10 +513,7 @@ def scan_net():
     return devices
 
 
-# --- протокол панели --------------------------------------------------------
-
 def page_token(html):
-    """Последний _sessionTmpToken на странице (он же актуальный)."""
     toks = []
     for m in TOKEN_RE.finditer(html or ""):
         toks.append("".join(chr(int(h, 16))
@@ -542,7 +522,6 @@ def page_token(html):
 
 
 def check_header(post_body):
-    """Check = RSA(PKCS1v1.5, sha256_hex(body)) — как asyEncode()+sha256() в JS."""
     digest_hex = hashlib.sha256(post_body.encode("utf-8")).hexdigest()
     if not os.path.exists(OSSL_PUB):
         with open(OSSL_PUB, "w") as f:
@@ -557,7 +536,6 @@ def check_header(post_body):
 
 
 def login(gw):
-    """Логин admin/admin по SHA256-протоколу LuQUID. Возвращает Session или None."""
     base = f"http://{gw}"
     s = requests.Session()
     s.verify = False
@@ -616,7 +594,6 @@ def parse_hosts(xml_text):
 
 
 def dns_hosts(s, base):
-    """Читает DNS-таблицу; при протухшей сессии сначала открывает вкладку DNS."""
     for attempt in range(2):
         try:
             r = s.get(base + DNS_DATA, timeout=8)
@@ -670,8 +647,6 @@ def dns_post(s, base, fields, token):
     return menu_post(s, base, DNS_VIEW, DNS_DATA, fields, token)
 
 
-# --- URL-фильтр -------------------------------------------------------------
-
 def url_token(s, base):
     try:
         r = s.get(base + FILTER_VIEW, timeout=10)
@@ -694,7 +669,6 @@ def url_get(s, base, path):
 
 
 def url_post(s, base, path, fields):
-    """POST к URL-фильтру. Роутер иногда отдаёт протухший токен — повторяем."""
     last = ""
     for attempt in range(4):
         tok = url_token(s, base)
@@ -793,10 +767,8 @@ def filter_keywords(domains):
             uniq.append(dom)
     keywords = []
     for dom in uniq:
-        # поддомен уже покрыт родительским правилом
         if any(dom != other and dom.endswith("." + other) for other in uniq):
             continue
-        # слишком короткие строки (t.me, m.me, fb.me, x.com) могут зацепить чужие хосты
         if len(dom) < 6:
             continue
         keywords.append(dom)
@@ -817,8 +789,6 @@ APP_CODES = {
 
 
 def rule_name(app, index, taken=None):
-    # ВАЖНО: прошивка роутера ломается на именах правил длиннее ~12 символов,
-    # поэтому держим имя коротким: NX_fb01, NX_yt03 и т.п.
     code = APP_CODES.get(app) or (re.sub(r"[^A-Za-z0-9]+", "", app)[:2].lower() or "x")
     taken = {n.upper() for n in (taken or set())}
     n = index
@@ -858,7 +828,6 @@ def state_active(state):
 
 
 def apply_url_filter(s, base, app, domains, state):
-    """Добавляет правила URL-фильтра, временно убирает старые, включает фильтр."""
     result = {"created": [], "skipped": [], "failed": [], "enabled": False, "error": ""}
     keywords = filter_keywords(domains)
     if not keywords:
@@ -934,7 +903,6 @@ def apply_url_filter(s, base, app, domains, state):
         return result
     result["enabled"] = True
 
-    # контрольное чтение созданных правил
     time.sleep(0.25)
     after = get_url_rules(s, base)
     if after is not None:
@@ -953,7 +921,6 @@ def apply_url_filter(s, base, app, domains, state):
 
 
 def undo_url_filter(s, base, state):
-    """Удаляет правила NULPHYX, возвращает старые правила и настройки фильтра."""
     if not any(k in state for k in ("url_rules", "url_stashed_before", "url_global_before")):
         return True, ""
 
@@ -1027,10 +994,7 @@ def undo_url_filter(s, base, state):
     return True, ""
 
 
-# --- DNS-таблица ------------------------------------------------------------
-
 def adapter_apply(s, gw, domains):
-    """Добавляет DNS-записи domain -> IP мака. Возвращает (created, failed, skipped)."""
     base = f"http://{gw}"
     ip = local_ip(gw)
     if not dns_token(s, base):
@@ -1066,7 +1030,6 @@ def adapter_apply(s, gw, domains):
             failed.append((dom, f"{err}/{eid}"))
             print(prefix + C["re"] + f"[fail] {err}/{eid}" + C["r"])
 
-    # контрольное чтение: что реально лежит в таблице
     if created:
         hosts2 = dns_hosts(s, base)
         if hosts2 is not None:
@@ -1086,7 +1049,6 @@ def adapter_apply(s, gw, domains):
 
 
 def adapter_undo(s, gw, state):
-    """Удаляет только те DNS-записи, что создал NULPHYX (по inst_id)."""
     base = f"http://{gw}"
     created = list(state.get("created") or [])
     if not created:
@@ -1153,10 +1115,7 @@ def flush_dns():
         pass
 
 
-# --- блок и откат -----------------------------------------------------------
-
 def preflight_block(s, base, domains, state):
-    """Проверяет, хватит ли места в URL-фильтре и DNS-таблице (лимит 50/50)."""
     cfg = get_url_global(s, base)
     rules = get_url_rules(s, base)
     if cfg is None or rules is None:
@@ -1404,8 +1363,6 @@ def rollback():
         elif ok_force:
             print(C["ye"] + "  откат выполнен с замечаниями" + C["r"])
 
-
-# --- интерфейс --------------------------------------------------------------
 
 def draw_menu():
     print()

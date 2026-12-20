@@ -1,4 +1,3 @@
-# pages_probe.py - найти страницы панели перебором
 import re
 import hashlib
 import requests
@@ -42,7 +41,6 @@ for tag in CANDIDATES:
     except Exception:
         pass
 
-# _MenuInfo из главной
 app = open("app.html").read()
 print("\n=== _MenuInfo ctx ===")
 for m in re.finditer(r"_MenuInfo", app):

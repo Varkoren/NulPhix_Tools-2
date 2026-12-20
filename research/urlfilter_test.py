@@ -1,4 +1,3 @@
-# urlfilter_test.py - read-only baseline + test add rule / enable filter / delete rule / restore
 import re
 import time
 import subprocess
@@ -52,14 +51,12 @@ tok = token()
 print("global before:", s.get(BASE + GLOBAL, timeout=8).text)
 print("rules before :", s.get(BASE + RULES, timeout=8).text)
 
-# add test rule
 tok = token()
 f = ("IF_ACTION=Apply&OBJ_FWURL_ID._OBJ_InstID=-1"
      "&OBJ_FWURL_ID.Name=NULPHYXT&OBJ_FWURL_ID.Url=example.com")
 r = post(RULES, f, tok)
 print("\nadd rule ->", r.status_code, r.text[:500])
 
-# read rules to find new id
 txt = s.get(BASE + RULES, timeout=8).text
 print("rules after add:", txt)
 new_id = ""
@@ -70,7 +67,6 @@ for inst in re.findall(r"<Instance>(.*?)</Instance>", txt):
         new_id = iid.group(1)
 print("new id:", new_id)
 
-# enable URL filter (blacklist)
 tok = token()
 f = ("IF_ACTION=Apply&_InstID=IGD&MacFilterEnable=0&MacFilterTarget=Discard"
      "&UrlFilterEnable=1&UrlFilterTarget=0")
@@ -87,7 +83,6 @@ print("with filter https://www.facebook.com:", curl("https://www.facebook.com/")
 print("dig www.facebook.com:", subprocess.run(["dig", "@192.168.1.1", "www.facebook.com", "A", "+short", "+time=2", "+tries=1"],
                                              capture_output=True, text=True).stdout.strip())
 
-# cleanup: disable filter, delete test rule
 tok = token()
 f = ("IF_ACTION=Apply&_InstID=IGD&MacFilterEnable=0&MacFilterTarget=Discard"
      "&UrlFilterEnable=0&UrlFilterTarget=0")

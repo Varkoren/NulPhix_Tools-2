@@ -1,4 +1,3 @@
-# dhcp_read.py - read LAN DHCP range to pick a safe sink IP (read-only)
 import re, hashlib, requests
 
 requests.packages.urllib3.disable_warnings()
@@ -27,7 +26,6 @@ for t in tags:
     print(f"\n=== {t} len={len(r.text)} timeout={'SessionTimeout' in r.text}")
     txt = r.text
     if len(txt) > 4000:
-        # pull interesting fields
         for m in re.finditer(r'<Instance>(.*?)</Instance>', txt, re.S):
             inst = m.group(1)
             if re.search(r'(?i)dhcp|pool|minip|maxip|start|end|lanip|mask', inst):

@@ -1,4 +1,3 @@
-# state.py — чтение/запись json-снимков состояния
 import json
 import os
 import tempfile

@@ -1,4 +1,3 @@
-# menu.py — главное меню разделов и подменю locker
 import re
 import shutil
 import sys
@@ -12,8 +11,6 @@ from ..util import ask
 
 _TARGETS = []
 
-
-# --- скан ARP ---------------------------------------------------------------
 
 def scan_net():
     devices = []
@@ -29,8 +26,6 @@ def scan_net():
         print(C["re"] + f"  scan error: {e}" + C["r"])
     return devices
 
-
-# --- locker ------------------------------------------------------------------
 
 def draw_locker_menu():
     print()
@@ -109,8 +104,6 @@ def locker_menu():
         else:
             print(C["re"] + "  нет такого" + C["r"])
 
-
-# --- главное меню ------------------------------------------------------------
 
 def status_bar():
     parts = []

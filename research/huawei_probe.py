@@ -1,4 +1,3 @@
-# huawei_probe.py
 import re
 import requests
 

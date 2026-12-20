@@ -1,4 +1,3 @@
-# recon.py — аудит сети: устройства, открытые порты, слабые места Wi-Fi/админки/прошивки
 import concurrent.futures
 import datetime
 import socket
@@ -38,8 +37,6 @@ SEVERITY = {
     "info": (C["dim"] + "   INFO  ", lambda: C["dim"]),
 }
 
-
-# --- данные ------------------------------------------------------------------
 
 def get_device_info(r):
     xml = r.get_data("statusMgr", "devmgr_statusmgr_lua.lua")
@@ -102,8 +99,6 @@ def scan_ports(ip, ports, timeout=0.35, workers=12):
     return sorted(found)
 
 
-# --- анализ ------------------------------------------------------------------
-
 def fmt_uptime(sec):
     try:
         sec = int(sec)
@@ -116,7 +111,6 @@ def fmt_uptime(sec):
 
 
 def psk_weakness(psk, enabled):
-    """Возвращает (уровень, текст) для PSK или None."""
     if not psk:
         return None
     if psk in COMMON_PASSWORDS:
@@ -146,7 +140,6 @@ def vendor_hint(name):
 
 
 def analyze(r, report):
-    """Собирает список находок: [{level, title, detail}] + список устройств/портов."""
     findings = []
 
     def add(level, title, detail=""):
@@ -160,11 +153,9 @@ def analyze(r, report):
     lan = report["lan"] or {}
     mac_self = report.get("mac_self", "")
 
-    # админка
     if r.user == "admin" and r.password == "admin":
         add("high", "Стандартные данные входа в панель", "Смени пароль администратора.")
 
-    # прошивка
     vd = info.get("ver_date", "")
     years = None
     try:
@@ -180,7 +171,6 @@ def analyze(r, report):
         add("low", f"прошивка {info.get('software')} от {vd[:10]}",
             "свежесть проверить у провайдера")
 
-    # Wi-Fi
     enabled_aps = [a for a in ssids if a["enable"]]
     bands = {a["band"] for a in enabled_aps}
     for a in ssids:
@@ -212,20 +202,17 @@ def analyze(r, report):
                     "если включить как есть — пароль мгновенно подберут; лучше задать свой при включении")
     if len(bands) >= 2 and all(b in bands for b in ("2.4GHz", "5GHz")):
         add("ok", "двухдиапазонный Wi-Fi", "2.4 ГГц + 5 ГГц включены")
-    # WPS
     wps_on = [w for w in wps if w["enable"]]
     if wps_on:
         add("med", "WPS включён: " + ", ".join(w["inst"] for w in wps_on),
             "WPS (PIN/PBC) позволяет подобрать ключ или подключиться без пароля — "
             "выключи в WLAN → WPS, если не пользуешься кнопкой")
-    # WAN
     wan = report.get("wan") or {}
     if wan.get("status"):
         add("info", f"WAN: {wan.get('status')}  IP {wan.get('ip') or '?'}  gw {wan.get('gw') or '?'}",
             f"DNS {', '.join(wan.get('dns') or [])}; uptime {fmt_uptime(wan.get('uptime'))}")
         if wan.get("ip", "").startswith(("10.", "100.6", "100.7", "192.168.", "172.")):
             pass
-    # фильтры
     fg = report.get("filter_global") or {}
     mac_rules = report.get("mac_rules") or []
     url_rules = report.get("url_rules") or []
@@ -241,13 +228,11 @@ def analyze(r, report):
         add("med" if mac_rules else "low", "MAC-фильтр включён",
             f"правил {len(mac_rules)}, режим {fg.get('MacFilterTarget')}: " +
             ", ".join(f"{x['name']}={x['src']}" for x in mac_rules[:8]))
-    # DNS
     hosts = report.get("dns_hosts")
     if hosts is not None:
         add("info", f"DNS-таблица: {len(hosts)}/{MAX_DNS_HOSTS} записей, "
                      f"URL-фильтр: {len(url_rules)}/{MAX_URL_RULES} правил",
             "чужие DNS-записи на LAN-адреса могут быть чужим блоком или перехватом")
-    # второй роутер / вложенная сеть
     if dg and dg != r.gw:
         add("info", f"Шлюз {dg} отличается от панели {r.gw}",
             "Возможна вложенная сеть. Проверь DNS в настройках клиента.")
@@ -262,7 +247,6 @@ def analyze(r, report):
                       for d in router_like[:4]) + " — он раздаёт свою подсеть и прячет свои устройства")
     if report.get("second_ip"):
         add("low", "включён Second IP на LAN", "вторая подсеть на LAN-порту — проверь, нужна ли")
-    # устройства
     online = [d for d in devs if d["online"]]
     unknown = [d for d in online if not d["hostname"] and d["is_self"] is False
                and not d["is_router"]]
@@ -272,7 +256,6 @@ def analyze(r, report):
     if weak_rssi:
         add("low", f"слабый Wi-Fi сигнал у {len(weak_rssi)} устр.",
             ", ".join(f"{d['name']} {d['rssi']} dBm" for d in weak_rssi[:5]))
-    # порты
     router_ports = report.get("router_ports") or []
     risky = [p for p in router_ports if p[0] in (21, 22, 23, 7547, 5555, 8291)]
     if risky:
@@ -298,8 +281,6 @@ def int_or(val, default=0):
     except (TypeError, ValueError):
         return default
 
-
-# --- сборка отчёта ------------------------------------------------------------
 
 def gather(r, scan_device_ports=True, log=print):
     report = {}
@@ -332,8 +313,6 @@ def gather(r, scan_device_ports=True, log=print):
         report["devices"] = devs
     return report
 
-
-# --- печать ------------------------------------------------------------------
 
 def _line(level, title, detail=""):
     prefix, color = SEVERITY[level]
@@ -419,8 +398,6 @@ def print_report(report, findings, full=True):
     print(verdict)
 
 
-# --- меню --------------------------------------------------------------------
-
 def enrich_findings(report):
     return analyze(report, report)
 
@@ -434,10 +411,8 @@ def recon_full(ports=True):
         print(C["ye"] + "  LuQUID-роутер не найден" + C["r"])
         return None
     report = gather(r, scan_device_ports=ports, log=print)
-    # служебные поля для analyze
     report["mac_rules"] = _mac_rules(r)
     findings = analyze(r, report)
-    # активные модули NULPHYX — не считать чужими
     from .panic import load_panic
     from .gate import load_gate
     if load_panic():

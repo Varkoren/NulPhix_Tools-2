@@ -1,4 +1,3 @@
-# filter_read.py - read-only: current global filter switch + URL filter rules
 import re
 import hashlib
 import requests
@@ -24,7 +23,7 @@ j = s.post(GW + "/?_type=loginData&_tag=login_entry", timeout=8,
            data={"action": "login", "Password": pwd, "Username": "admin",
                  "_sessionTOKEN": j["sess_token"]}).json()
 print("login:", j.get("login_need_refresh"))
-s.get(GW + "/", timeout=10)  # root
+s.get(GW + "/", timeout=10)
 
 frag = s.get(GW + "/?_type=menuView&_tag=filterCriteria", timeout=10).text
 tok2 = last_token(frag)

@@ -1,4 +1,3 @@
-# panic.py — аварийный рубильник: блок интернета устройствам через MAC-фильтр роутера
 import os
 import subprocess
 import sys
@@ -16,8 +15,6 @@ from .util import ask, fmt_clock, fmt_duration, parse_duration
 
 PANIC_LOG = os.path.join(BASE_DIR, "panic_daemon.log")
 
-
-# --- MAC-фильтр --------------------------------------------------------------
 
 def _norm_rule(d):
     return {
@@ -80,8 +77,6 @@ def _panic_rule_name(index, taken):
     return f"NX_p{index % 100:02d}"
 
 
-# --- состояние ---------------------------------------------------------------
-
 def load_panic():
     st = load_json(PANIC_FILE)
     if not st:
@@ -92,13 +87,10 @@ def load_panic():
 
 
 def _say(log):
-    """Единый вывод: в интерактиве print, в демоне — лог с временем."""
     if log is print:
         return lambda s: print(s)
     return lambda s: log(time.strftime("[%H:%M:%S] ") + s)
 
-
-# --- включение ---------------------------------------------------------------
 
 def start_panic(r, targets, until=None):
     """Включает MAC-фильтр Discard для targets: [{'mac':..,'ip':..,'name':..}].
@@ -158,7 +150,6 @@ def start_panic(r, targets, until=None):
             print(prefix + C["re"] + f"  [fail] {msg}" + C["r"])
 
     if not st.get("created"):
-        # ничего нового не добавили — возвращаем отложенные правила и отменяем
         if _restore_stashed(r, st, print):
             return False, "нужен повторный откат исходных правил"
         remove_file(PANIC_FILE)
@@ -175,7 +166,6 @@ def start_panic(r, targets, until=None):
             or check.get("MacFilterTarget") != "Discard"):
         return False, "MAC-фильтр не подтвердил включение"
 
-    # контрольное чтение
     time.sleep(0.25)
     after = get_mac_rules(r)
     if after is not None:
@@ -197,8 +187,6 @@ def start_panic(r, targets, until=None):
     save_json(PANIC_FILE, st)
     return True, ""
 
-
-# --- откат -------------------------------------------------------------------
 
 def _restore_stashed(r, st, log):
     errors = []
@@ -223,7 +211,6 @@ def _restore_stashed(r, st, log):
 
 
 def rollback_panic(r, state=None, log=print):
-    """Снимает панику: удаляет правила NX_p*, возвращает старые правила и MAC-фильтр."""
     say = _say(log)
     st = state or load_json(PANIC_FILE)
     if not st:
@@ -292,8 +279,6 @@ def rollback_panic(r, state=None, log=print):
     return True
 
 
-# --- фоновый сторож (автовозврат) --------------------------------------------
-
 def spawn_restore_daemon(token):
     try:
         with open(PANIC_LOG, "a") as lf:
@@ -335,8 +320,6 @@ def daemon_main(token):
         log("не всё снялось, повтор через 10 с")
         time.sleep(10)
 
-
-# --- интерфейс ---------------------------------------------------------------
 
 def status_line():
     st = load_panic()

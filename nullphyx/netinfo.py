@@ -1,4 +1,3 @@
-# netinfo.py — чтение LAN/DHCP/ARP/Wi-Fi клиентов с роутера и сборка списка устройств
 import ipaddress
 
 from .router import local_mac, parse_xml_instances
@@ -95,7 +94,6 @@ def get_wifi_clients(r):
 
 
 def collect_devices(r):
-    """Объединяет DHCP-аренды, ARP и Wi-Fi клиентов в один список устройств."""
     lan = get_lan_cfg(r) or {}
     hosts = get_dhcp_hosts(r)
     arp = get_arp_table(r)
@@ -125,7 +123,6 @@ def collect_devices(r):
         mac = a["mac"]
         if not mac or mac == "00:00:00:00:00:00":
             continue
-        # ARP на ONT содержит и WAN-шлюз провайдера (другая подсеть) — таких не берём в LAN-устройства
         if lan.get("ip") and not ip_in_lan(ip, lan):
             continue
         d = slot(mac)
@@ -171,7 +168,6 @@ def collect_devices(r):
 
 
 def find_self_ip(r):
-    """IP этого мака в основной LAN (по DHCP-хостам), даже если сидим за Tenda."""
     mac = local_mac(r.gw).lower()
     if not mac:
         return ""

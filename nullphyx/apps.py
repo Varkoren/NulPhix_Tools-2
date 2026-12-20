@@ -1,4 +1,3 @@
-# apps.py — каталог приложений, алиасы, ключевые слова URL-фильтра
 import re
 import shutil
 
@@ -222,10 +221,8 @@ def filter_keywords(domains):
             uniq.append(dom)
     keywords = []
     for dom in uniq:
-        # поддомен уже покрыт родительским правилом
         if any(dom != other and dom.endswith("." + other) for other in uniq):
             continue
-        # слишком короткие строки (t.me, m.me, fb.me, x.com) могут зацепить чужие хосты
         if len(dom) < 6:
             continue
         keywords.append(dom)
@@ -246,8 +243,6 @@ APP_CODES = {
 
 
 def rule_name(app, index, taken=None):
-    # ВАЖНО: прошивка роутера ломается на именах правил длиннее ~12 символов,
-    # поэтому держим имя коротким: NX_fb01, NX_yt03 и т.п.
     code = APP_CODES.get(app) or (re.sub(r"[^A-Za-z0-9]+", "", app)[:2].lower() or "x")
     taken = {n.upper() for n in (taken or set())}
     n = index
@@ -274,7 +269,6 @@ APP_ALIASES = {
     "gi": "genshin", "gg": "google", "ya": "yandex", "ai": "chatgpt",
     "gpt": "chatgpt", "ti": "tinder", "rt": "rutube",
 }
-
 
 
 def resolve_app(token, names):

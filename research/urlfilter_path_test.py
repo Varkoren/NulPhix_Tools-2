@@ -1,4 +1,3 @@
-# urlfilter_path_test.py - does the rule match path/query or only host? cleanup after
 import re, time, subprocess
 import main
 
@@ -32,7 +31,6 @@ for label, url in [
     ("plain example.org ", "https://example.org/"),
 ]:
     print(label, "->", curl(url))
-# cleanup
 r = post(GLOBAL, "IF_ACTION=Apply&_InstID=IGD&MacFilterEnable=0&MacFilterTarget=Discard&UrlFilterEnable=0&UrlFilterTarget=0")
 print("off:", "IF_ERRORID>0<" not in r.text)
 r = post(RULES, f"IF_ACTION=Delete&OBJ_FWURL_ID._OBJ_InstID={iid}&OBJ_FWURL_ID.Name=NULPHYXT&OBJ_FWURL_ID.Url=example.com")

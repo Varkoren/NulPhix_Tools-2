@@ -1,10 +1,8 @@
-# util.py — мелкие утилиты: длительности, время, статусы
 import re
 import time
 
 
 def parse_duration(text, default_unit="m"):
-    """'30' -> 30 минут, '2h' -> 7200, '1h30m', '45s', '0.5h'. None если не понял."""
     s = (text or "").strip().lower().replace(" ", "")
     if not s:
         return None
@@ -37,7 +35,6 @@ def fmt_clock(ts):
 
 
 def ask(prompt, default=""):
-    """input() с дефолтом и корректной обработкой Ctrl-C/Ctrl-D (возвращает None)."""
     suffix = f" [{default}]" if default not in (None, "") else ""
     try:
         end = "" if prompt.endswith("> \033[0m") else "> "

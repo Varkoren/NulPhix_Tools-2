@@ -1,4 +1,3 @@
-# locker.py — обратимый блок приложений: URL-фильтр роутера + DNS-таблица
 import ipaddress
 import re
 import subprocess
@@ -13,7 +12,6 @@ from .netinfo import (find_self_ip, get_dhcp_hosts, get_lan_cfg, ip_in_lan)
 from .router import find_router, local_ip, local_mac, parse_xml_instances, xml_status
 from .state import (clear_state, load_state, save_state, state_active)
 
-# --- адреса menuData/меню ----------------------------------------------------
 FILTER_VIEW = "filterCriteria"
 URL_GLOBAL = "firewall_filterglobal_lua.lua"
 URL_RULES = "firewall_urlfilter_m.lua"
@@ -21,8 +19,6 @@ DNS_VIEW = "dns"
 DNS_DATA = "dns_hostname_lua.lua"
 MAC_RULES = "firewall_macfilterv3_lua.lua"
 
-
-# --- глобальные настройки фильтра (общие для URL и MAC) ----------------------
 
 def get_filter_global(r):
     insts = parse_xml_instances(r.get_data(FILTER_VIEW, URL_GLOBAL), "OBJ_FWBASE_ID")
@@ -45,8 +41,6 @@ def set_filter_global(r, cfg):
     ok, err, eid, _ = xml_status(r.post(FILTER_VIEW, URL_GLOBAL, fields))
     return ok, f"{err}/{eid}"
 
-
-# --- URL-фильтр --------------------------------------------------------------
 
 def get_url_global(r):
     return get_filter_global(r)
@@ -100,7 +94,6 @@ def delete_url_rule(r, inst_id, name="", url=""):
 
 
 def apply_url_filter(r, app, domains, state):
-    """Добавляет правила URL-фильтра, временно убирает старые, включает фильтр."""
     result = {"created": [], "skipped": [], "failed": [], "enabled": False, "error": ""}
     keywords = filter_keywords(domains)
     if not keywords:
@@ -176,7 +169,6 @@ def apply_url_filter(r, app, domains, state):
         return result
     result["enabled"] = True
 
-    # контрольное чтение созданных правил
     time.sleep(0.25)
     after = get_url_rules(r)
     if after is not None:
@@ -195,7 +187,6 @@ def apply_url_filter(r, app, domains, state):
 
 
 def undo_url_filter(r, state):
-    """Удаляет правила NULPHYX, возвращает старые правила и настройки фильтра."""
     if not any(k in state for k in ("url_rules", "url_stashed_before", "url_global_before")):
         return True, ""
 
@@ -269,8 +260,6 @@ def undo_url_filter(r, state):
     return True, ""
 
 
-# --- DNS-таблица --------------------------------------------------------------
-
 def parse_hosts(xml_text):
     insts = parse_xml_instances(xml_text, "ALLDNSHOST")
     if insts is None:
@@ -332,7 +321,6 @@ def pick_sink_ip(r, state=None, lan=None, hosts=None):
 
 
 def adapter_apply(r, domains, sink_ip):
-    """Добавляет DNS-записи domain -> sink_ip. Возвращает (created, failed, skipped)."""
     if not sink_ip:
         print(C["re"] + "  не удалось определить sink IP в основной сети" + C["r"])
         return None
@@ -359,7 +347,6 @@ def adapter_apply(r, domains, sink_ip):
             failed.append((dom, f"{err}/{eid}"))
             print(prefix + C["re"] + f"[fail] {err}/{eid}" + C["r"])
 
-    # контрольное чтение: что реально лежит в таблице
     if created:
         hosts2 = dns_hosts(r)
         if hosts2 is not None:
@@ -379,7 +366,6 @@ def adapter_apply(r, domains, sink_ip):
 
 
 def adapter_undo(r, state):
-    """Удаляет только те DNS-записи, что создал NULPHYX (по inst_id)."""
     created = list(state.get("created") or [])
     if not created:
         state.pop("created", None)
@@ -432,10 +418,7 @@ def flush_dns():
         pass
 
 
-# --- проверка лимитов ---------------------------------------------------------
-
 def preflight_block(r, domains, state):
-    """Проверяет, хватит ли места в URL-фильтре и DNS-таблице (лимит 50/50)."""
     cfg = get_url_global(r)
     rules = get_url_rules(r)
     if cfg is None or rules is None:
@@ -465,12 +448,8 @@ def preflight_block(r, domains, state):
     return "; ".join(errors) if errors else None
 
 
-# --- блок ---------------------------------------------------------------------
-
 def push_block(app, domains):
     state0 = load_state() or {}
-    # если блок уже активен — работаем с тем же роутером (state.gw);
-    # иначе ищем панель в сети автоматически
     preferred = state0.get("gw") if state_active(state0) else None
     r = find_router(preferred, log=print)
     if not r:
@@ -544,8 +523,6 @@ def push_block(app, domains):
     return True
 
 
-# --- откат --------------------------------------------------------------------
-
 def force_cleanup(r, state=None):
     """Чистит остатки NULPHYX, даже если state.json потерян.
     Возвращает (что-то_найдено, всё_успешно_снято)."""
@@ -587,7 +564,6 @@ def force_cleanup(r, state=None):
                     ok = False
             cleaned = True
 
-    # DNS-записи NX: домены из каталога на sink-адреса в основной LAN
     known = {d.lower() for doms in APPS.values() for d in doms}
     if state:
         known |= {d.lower() for d in (state.get("domains") or [])}

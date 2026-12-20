@@ -1,4 +1,3 @@
-"""Terminal logo renderer. Each ▀ encodes two square samples."""
 from functools import lru_cache
 from pathlib import Path
 from ..config import ASSETS_DIR
@@ -7,7 +6,6 @@ ASSETS = Path(ASSETS_DIR)
 SOURCES = (ASSETS / "logo.png", ASSETS.parent / "logo.png",
            ASSETS / "logo.jpg", ASSETS / "logo.jpeg")
 RESET = "\033[0m"
-# Dark green, jade, mint, white
 PALETTE = (0, 22, 28, 34, 40, 41, 48, 84, 120, 157, 194, 231)
 
 
@@ -36,7 +34,6 @@ def raster(cols, rows):
         except (OSError, ValueError):
             continue
 
-    # Pre-rendered image for installations without Pillow.
     try:
         lines = (ASSETS / "logo.txt").read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeError):
@@ -60,7 +57,6 @@ def shade(value, light):
 
 
 def render(pixels, progress=1.0):
-    """Reveal rows beneath a moving light, with Matrix digits at its edge."""
     lines = []
     height = len(pixels) // 2
     front = int(progress * (height + 4))

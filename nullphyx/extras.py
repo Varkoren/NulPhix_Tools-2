@@ -1,4 +1,3 @@
-# extras.py — дополнительные идеи: Watch (новые устройства), Pulse (ping-тест), Snapshot (снимок конфига)
 import json
 import os
 import socket
@@ -7,7 +6,6 @@ import time
 from .config import C, SNAPSHOT_DIR, WATCH_FILE
 from .util import ask, fmt_clock, fmt_duration
 
-# --- WATCH: сторож новых устройств --------------------------------------------
 
 def _load_watch():
     try:
@@ -35,7 +33,6 @@ def _device_brief(d):
 
 
 def watch_scan(r):
-    """Сверяет текущие устройства со списком известных. Возвращает (новые, пропавшие, все)."""
     from .netinfo import collect_devices
     devs = [d for d in collect_devices(r) if not d["is_router"]]
     now = int(time.time())
@@ -60,7 +57,6 @@ def watch_scan(r):
                 "self": bool(d.get("is_self")),
             }
             fresh.append(d)
-    # помечаем offline тех, кого нет среди онлайн
     online_macs = {d["mac"] for d in devs if d["online"]}
     for mac, item in known.items():
         item["online"] = mac in online_macs
@@ -164,8 +160,6 @@ def watch_menu():
             print(C["re"] + "  нет такого" + C["r"])
 
 
-# --- PULSE: ping-тест ---------------------------------------------------------
-
 def _tcp_latency(host, port, timeout=2.0):
     t0 = time.monotonic()
     try:
@@ -200,7 +194,6 @@ def pulse_once():
             print(C["gr"] + f"  {label:<24}" + C["r"] + color + f"{ms:6.1f} мс" + C["r"])
         else:
             print(C["gr"] + f"  {label:<24}" + C["r"] + C["re"] + "  недоступен" + C["r"])
-    # DNS-резолв
     for host in ("example.com", "ya.ru"):
         t0 = time.monotonic()
         try:
@@ -210,7 +203,6 @@ def pulse_once():
                   + C["dim"] + "  resolving" + C["r"])
         except OSError as e:
             print(C["gr"] + f"  DNS {host:<20}" + C["r"] + C["re"] + f"  не резолвится ({e.__class__.__name__})" + C["r"])
-    # HTTPS-проверка через requests
     try:
         import requests
         t0 = time.monotonic()
@@ -247,8 +239,6 @@ def pulse_menu():
         else:
             print(C["re"] + "  нет такого" + C["r"])
 
-
-# --- SNAPSHOT: снимок конфига -------------------------------------------------
 
 def _collect_config(r):
     from .gate import get_ssid_config
@@ -386,8 +376,6 @@ def snapshot_menu():
         else:
             print(C["re"] + "  нет такого" + C["r"])
 
-
-# --- IDEAS: остальные идеи ----------------------------------------------------
 
 IDEAS = [
     ("AdShield", "в разработке",

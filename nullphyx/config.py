@@ -1,10 +1,8 @@
-# config.py — общие константы, пути и цвета NULPHYX
 import os
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
 
-# файлы состояния (рядом с main.py, не зависят от текущей папки запуска)
 STATE_FILE = os.path.join(BASE_DIR, "state.json")
 PANIC_FILE = os.path.join(BASE_DIR, "panic_state.json")
 GATE_FILE = os.path.join(BASE_DIR, "gate_state.json")
@@ -13,10 +11,9 @@ SNAPSHOT_DIR = os.path.join(BASE_DIR, "snapshots")
 
 ADMIN_USER = "admin"
 ADMIN_PASS = "admin"
-PANEL_IP = ""  # IPv4 своей панели; пусто — искать автоматически (шлюз + типовые адреса)
+PANEL_IP = ""
 DEFAULT_GW = "192.168.1.1"
 
-# Лимиты прошивки роутера (проверено вживую): 50 URL-правил и 50 DNS-записей.
 MAX_URL_RULES = 50
 MAX_DNS_HOSTS = 50
 

@@ -1,4 +1,3 @@
-# dns_resolve_test.py - add host, check dig while active, delete
 import re, base64, tempfile, subprocess, hashlib, requests
 
 requests.packages.urllib3.disable_warnings()
@@ -69,7 +68,6 @@ print("dig default resolver example.com ->", repr(dig("example.com", "")))
 out = subprocess.run(["nslookup", "example.com", "192.168.1.1"], capture_output=True, text=True, timeout=10)
 print("nslookup:", " | ".join(l.strip() for l in out.stdout.splitlines() if l.strip())[:300])
 
-# cleanup
 h = hosts()
 for inst in re.findall(r"<Instance>(.*?)</Instance>", h):
     iid = re.search(r"<ParaName>_InstID</ParaName><ParaValue>([^<]*)</ParaValue>", inst)

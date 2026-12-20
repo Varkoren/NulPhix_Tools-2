@@ -1,4 +1,3 @@
-# gate.py — гостевой Wi-Fi на свободном SSID (AP2): QR, авторотация пароля, таймер
 import base64
 import hashlib
 import io
@@ -17,12 +16,10 @@ from .util import ask, fmt_clock, fmt_duration, parse_duration
 
 WLAN_VIEW = "wlanBasic"
 SSID_TAG = "wlan_wlansssidconf_lua.lua"
-GATE_AP = "DEV.WIFI.AP2"  # 2.4 ГГц, отдельный SSID; AP1/AP5 — основные, их не трогаем
+GATE_AP = "DEV.WIFI.AP2"
 GATE_LOG = os.path.join(BASE_DIR, "gate_daemon.log")
 PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
-
-# --- чтение/запись SSID ------------------------------------------------------
 
 def _decode_psk(value, token):
     if not value or not token:
@@ -102,7 +99,6 @@ def _ap_fields(raw, enable, essid, psk, hidden=False, isolation=None, max_users=
 
 
 def _encode_para(src, key, iv):
-    """AES-256-CBC zero padding, key=SHA256(key), iv=SHA256(iv)[:16] — как encodeParaValue в JS."""
     key_hex = hashlib.sha256(key.encode()).hexdigest()
     iv_hex = hashlib.sha256(iv.encode()).hexdigest()[:32]
     data = src.encode("utf-8")
@@ -177,8 +173,6 @@ def set_ap(r, ap_inst, enable, essid, psk, hidden=False, isolation=None, max_use
     return True, "", after
 
 
-# --- пароль и QR -------------------------------------------------------------
-
 def gen_password():
     groups = ["".join(secrets.choice(PASSWORD_ALPHABET) for _ in range(4)) for _ in range(3)]
     return "-".join(groups)
@@ -213,8 +207,6 @@ def print_qr(ssid, password):
     for line in art.rstrip("\n").splitlines():
         print("  " + line)
 
-
-# --- состояние ---------------------------------------------------------------
 
 def load_gate():
     st = load_json(GATE_FILE)
@@ -305,8 +297,6 @@ def stop_gate(r, st=None, log=print):
     return True
 
 
-# --- фоновый сторож: ротация и автоотключение --------------------------------
-
 def spawn_gate_daemon(token):
     try:
         with open(GATE_LOG, "a") as lf:
@@ -361,8 +351,6 @@ def daemon_main(token):
             waits.append(max(0.2, nxt - now))
         time.sleep(min(waits))
 
-
-# --- интерфейс ---------------------------------------------------------------
 
 def _gate_brief(st):
     if st.get("pending"):

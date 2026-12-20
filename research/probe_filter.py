@@ -1,4 +1,3 @@
-# probe_filter.py - read-only: login, extract live token, fetch Filter Criteria + DNS pages
 import re
 import hashlib
 import requests
@@ -10,7 +9,6 @@ s = requests.Session()
 s.verify = False
 s.headers["User-Agent"] = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 
-# login
 j = s.get(GW + "/?_type=loginData&_tag=login_entry", timeout=8).json()
 tok = re.sub(r"<[^>]+>", "", s.get(GW + "/?_type=loginData&_tag=login_token", timeout=8).text).strip()
 pwd = hashlib.sha256(("admin" + tok).encode()).hexdigest()
@@ -22,7 +20,6 @@ print("login:", j.get("login_need_refresh"), "| token:", j.get("sess_token"))
 app = s.get(GW + "/", timeout=10).text
 open("app.html", "w").write(app)
 
-# live token is hex-escaped in the page JS
 m = re.search(r'var _sessionTmpToken = "((?:\\x[0-9a-fA-F]{2})+)"', app)
 live = ""
 if m:
@@ -53,7 +50,6 @@ for name, page in (("filter", html), ("dns", dns)):
     print(f"----- {name}: _tag mentions -----")
     print(" ", sorted(set(re.findall(r"_tag=([\w\-.]+)", page))))
 
-# try data endpoints with live token in query and body
 if live:
     for tag in ("firewall_urlfilter_m.lua", "firewall_urlfilter_m", "firewall_filterglobal_t.lua",
                 "dns_hostname_t.lua", "dns_localdns_t.lua"):

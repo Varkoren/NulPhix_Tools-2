@@ -1,4 +1,3 @@
-# session_test.py - какая комбинация держит сессию
 import re
 import hashlib
 import requests
@@ -11,7 +10,6 @@ s = requests.Session()
 s.verify = False
 s.headers["User-Agent"] = UA
 
-# login
 j = s.get(GW + "/?_type=loginData&_tag=login_entry", timeout=8).json()
 sess = j["sess_token"]
 tok = re.sub(r"<[^>]+>", "", s.get(GW + "/?_type=loginData&_tag=login_token", timeout=8).text).strip()

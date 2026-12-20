@@ -1,4 +1,3 @@
-# fw_page.py - firewall page fields + save endpoints
 import re
 import hashlib
 import requests
@@ -10,7 +9,6 @@ s = requests.Session()
 s.verify = False
 s.headers["User-Agent"] = "Mozilla/5.0 Chrome/120"
 
-# login
 j = s.get(GW + "/?_type=loginData&_tag=login_entry", timeout=8).json()
 tok = re.sub(r"<[^>]+>", "", s.get(GW + "/?_type=loginData&_tag=login_token", timeout=8).text).strip()
 pwd = hashlib.sha256(("admin" + tok).encode()).hexdigest()
@@ -20,7 +18,6 @@ j = s.post(GW + "/?_type=loginData&_tag=login_entry", timeout=8,
 print("login:", j)
 s.get(GW + "/", timeout=10)
 
-# страница firewall
 r = s.get(GW + "/?_type=menuView&_tag=firewall", timeout=10)
 html = r.text
 with open("fwpage.html", "w") as f:
@@ -49,7 +46,6 @@ print("\n=== menu links in page ===")
 for l in sorted(set(re.findall(r'_tag=([\w\-]+)', html))):
     print(" ", l)
 
-# пробуем подстраницы фильтра
 print("\n=== subpage probes ===")
 for tag in ("firewall_urlfilter", "firewall_url_filter", "urlfilter",
             "firewall_acl", "firewall_access", "firewall_macfilter",

@@ -1,4 +1,3 @@
-"""Standalone hosts editor. Run with python -I. No router or third-party imports."""
 import os
 from pathlib import Path
 import re
