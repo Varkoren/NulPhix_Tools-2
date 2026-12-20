@@ -177,15 +177,10 @@ def _tcp_latency(host, port, timeout=2.0):
 
 
 def pulse_once():
-    from .router import find_router
-    r = find_router(None, log=None)
-    gw = r.gw if r else "192.168.1.1"
-    dg = None
-    try:
-        from .router import default_gateway
-        dg = default_gateway()
-    except Exception:
-        pass
+    from .router import default_gateway, probe_luq, router_candidates
+    dg = default_gateway()
+    cands = router_candidates() or [dg]
+    gw = next((ip for ip in cands if probe_luq(ip, timeout=0.7)), cands[0])
     print()
     print(C["cy"] + "  ┌─ PULSE ─ ping-тест сети ─────────────────────────────┐" + C["r"])
     checks = [

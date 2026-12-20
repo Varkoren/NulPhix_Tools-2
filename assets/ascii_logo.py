@@ -5,7 +5,7 @@ import sys
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = next((os.path.join(HERE, n) for n in ("logo.jpg", "logo.jpeg", "logo.png")
+SRC = next((os.path.join(HERE, n) for n in ("logo.png", "../logo.png", "logo.jpg", "logo.jpeg")
             if os.path.exists(os.path.join(HERE, n))), os.path.join(HERE, "logo.jpg"))
 OUT = os.path.join(HERE, "logo.txt")
 WIDTH = 90
@@ -13,7 +13,10 @@ RAMP = " .:-=+*#%@"   # от тёмного к светлому
 
 
 def to_ascii(path, width):
-    img = Image.open(path).convert("L")
+    with Image.open(path) as source:
+        rgba = source.convert("RGBA")
+        img = Image.new("L", source.size)
+        img.paste(rgba.convert("L"), mask=rgba.getchannel("A"))
     w, h = img.size
     # символ выше, чем шире -> жмём высоту
     new_h = max(1, int((h / w) * width * 0.5))

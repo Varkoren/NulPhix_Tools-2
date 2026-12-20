@@ -7,7 +7,7 @@
       "port": "LAN3",
       "essid": "",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": true,
       "self": false
     },
@@ -18,7 +18,7 @@
       "port": "LAN1",
       "essid": "",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": true,
       "self": false
     },
@@ -29,18 +29,18 @@
       "port": "SSID1",
       "essid": "LikeNet92.2",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": true,
       "self": false
     },
     "50:ba:02:4a:9e:40": {
       "name": "LikeNet92.2",
-      "ip": "192.168.1.5",
+      "ip": "192.168.1.21",
       "mac": "50:ba:02:4a:9e:40",
       "port": "SSID1",
       "essid": "LikeNet92.2",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": true,
       "self": false
     },
@@ -51,8 +51,8 @@
       "port": "SSID1",
       "essid": "LikeNet92.2",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
-      "online": true,
+      "last_seen": 1797804165,
+      "online": false,
       "self": false
     },
     "de:cd:a7:20:84:05": {
@@ -62,8 +62,8 @@
       "port": "SSID1",
       "essid": "",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
-      "online": false,
+      "last_seen": 1797804165,
+      "online": true,
       "self": false
     },
     "32:90:7f:6c:84:e2": {
@@ -73,7 +73,7 @@
       "port": "SSID5",
       "essid": "LikeNet92.2-5G",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": true,
       "self": false
     },
@@ -84,7 +84,7 @@
       "port": "SSID5",
       "essid": "",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": false,
       "self": false
     },
@@ -95,7 +95,7 @@
       "port": "",
       "essid": "",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": false,
       "self": false
     },
@@ -106,7 +106,7 @@
       "port": "SSID5",
       "essid": "",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": true,
       "self": false
     },
@@ -117,7 +117,7 @@
       "port": "",
       "essid": "",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": false,
       "self": false
     },
@@ -128,7 +128,7 @@
       "port": "SSID5",
       "essid": "",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": true,
       "self": false
     },
@@ -139,7 +139,7 @@
       "port": "",
       "essid": "",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": false,
       "self": false
     },
@@ -150,7 +150,7 @@
       "port": "SSID5",
       "essid": "LikeNet92.2-5G",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": true,
       "self": true
     },
@@ -161,11 +161,22 @@
       "port": "LAN2",
       "essid": "",
       "first_seen": 1797782504,
-      "last_seen": 1797782504,
+      "last_seen": 1797804165,
       "online": true,
+      "self": false
+    },
+    "5a:cc:3b:7a:49:82": {
+      "name": "iPhone",
+      "ip": "192.168.1.22",
+      "mac": "5a:cc:3b:7a:49:82",
+      "port": "SSID1",
+      "essid": "",
+      "first_seen": 1797804165,
+      "last_seen": 1797804165,
+      "online": false,
       "self": false
     }
   },
   "first_run": true,
-  "last_scan": 1797782504
+  "last_scan": 1797804165
 }

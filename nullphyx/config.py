@@ -13,6 +13,7 @@ SNAPSHOT_DIR = os.path.join(BASE_DIR, "snapshots")
 
 ADMIN_USER = "admin"
 ADMIN_PASS = "admin"
+PANEL_IP = ""  # IPv4 своей панели; пусто — искать автоматически (шлюз + типовые адреса)
 DEFAULT_GW = "192.168.1.1"
 
 # Лимиты прошивки роутера (проверено вживую): 50 URL-правил и 50 DNS-записей.

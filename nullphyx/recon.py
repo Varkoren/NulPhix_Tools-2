@@ -161,9 +161,8 @@ def analyze(r, report):
     mac_self = report.get("mac_self", "")
 
     # админка
-    add("high", "админка роутера: admin / admin",
-        "вход выполнен дефолтной парой — любой в этой сети может управлять роутером, "
-        "менять DNS/фильтры и перехватывать сессию. Смени пароль в Administration → User Management")
+    if r.user == "admin" and r.password == "admin":
+        add("high", "Стандартные данные входа в панель", "Смени пароль администратора.")
 
     # прошивка
     vd = info.get("ver_date", "")
@@ -250,11 +249,10 @@ def analyze(r, report):
             "чужие DNS-записи на LAN-адреса могут быть чужим блоком или перехватом")
     # второй роутер / вложенная сеть
     if dg and dg != r.gw:
-        add("med", f"ты не в основной сети: шлюз {dg}, а панель ONT на {r.gw}",
-            "трафик идёт через второй роутер (двойной NAT). Устройства из-за него "
-            "не видны в основной LAN; блокировки и MAC-фильтр применяй к ONT")
-    else:
-        add("ok", f"основная сеть: шлюз {r.gw} (панель ONT)")
+        add("info", f"Шлюз {dg} отличается от панели {r.gw}",
+            "Возможна вложенная сеть. Проверь DNS в настройках клиента.")
+    elif dg:
+        add("info", f"Адрес панели совпадает со шлюзом {dg}")
     router_like = [d for d in devs
                    if not d["is_router"] and not d["is_self"]
                    and vendor_hint(d.get("hostname") or d.get("name") or "")]
@@ -390,7 +388,7 @@ def print_report(report, findings, full=True):
         for a in report.get("ssids") or []:
             state = C["gr"] + "on " + C["r"] if a["enable"] else C["dim"] + "off" + C["r"]
             psk = a.get("psk") or ""
-            psk_txt = (psk[:2] + "•" * max(0, len(psk) - 2)) if psk else "—"
+            psk_txt = "задан" if psk else "—"
             print(C["dim"] + f"  {a['inst_id']:<13}" + C["r"] + state
                   + C["gr"] + f" {a['essid'] or '-':<18}" + C["r"]
                   + C["dim"] + f"{a.get('band') or '?':<7} psk {psk_txt:<16} "
@@ -433,10 +431,8 @@ def recon_full(ports=True):
     from .state import load_json
     r = find_router(None, log=print)
     if not r:
-        print(C["ye"] + "  LuQUID-роутер не найден (admin/admin не принят?)" + C["r"])
+        print(C["ye"] + "  LuQUID-роутер не найден" + C["r"])
         return None
-    if getattr(r, "preempted", None):
-        print(C["dim"] + f"  админ-сессия была занята ({r.preempted}) — перехватил" + C["r"])
     report = gather(r, scan_device_ports=ports, log=print)
     # служебные поля для analyze
     report["mac_rules"] = _mac_rules(r)

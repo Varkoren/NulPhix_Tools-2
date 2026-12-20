@@ -114,6 +114,7 @@ def start_panic(r, targets, until=None):
         if cfg["MacFilterEnable"] == "1" and cfg["MacFilterTarget"] != "Discard":
             return False, "MAC-фильтр уже включён в режиме белого списка — не трогаю"
         st = {
+            "gw": r.gw,
             "global_before": dict(cfg),
             "stashed_before": [],
             "created": [],
@@ -158,7 +159,8 @@ def start_panic(r, targets, until=None):
 
     if not st.get("created"):
         # ничего нового не добавили — возвращаем отложенные правила и отменяем
-        _restore_stashed(r, st, print)
+        if _restore_stashed(r, st, print):
+            return False, "нужен повторный откат исходных правил"
         remove_file(PANIC_FILE)
         return False, "не удалось добавить ни одного устройства в MAC-фильтр"
 
@@ -229,13 +231,16 @@ def rollback_panic(r, state=None, log=print):
         return True
     errors = []
     rules = get_mac_rules(r)
-    current = {x["inst_id"]: x for x in (rules or [])}
+    if rules is None or st.get("gw", r.gw) != r.gw:
+        say("  Откат приостановлен. Проверь панель и доступность таблицы правил.")
+        return False
+    current = {x["inst_id"]: x for x in rules}
     ours = list(st.get("created") or [])
     total = len(ours)
     for i, rec in enumerate(ours, 1):
         prefix = C["dim"] + f"  [{i:>2}/{total}] " + C["r"] + f"{(rec.get('label') or rec.get('mac', '?'))[:24]:<24}"
         rule = current.get(rec.get("inst_id", ""))
-        if rule is None:
+        if rule is None or (rule["name"], rule["src"]) != (rec.get("name"), rec.get("mac", "").lower()):
             rule = next((x for x in (rules or [])
                          if x["name"] == rec.get("name") and x["src"] == rec.get("mac", "").lower()), None)
         if rule is None:
@@ -259,7 +264,12 @@ def rollback_panic(r, state=None, log=print):
 
     snap = st.get("global_before")
     if snap:
-        ok, msg = set_filter_global(r, snap)
+        current_cfg = get_filter_global(r)
+        if not current_cfg:
+            return False
+        restored = dict(current_cfg, MacFilterEnable=snap["MacFilterEnable"],
+                        MacFilterTarget=snap["MacFilterTarget"])
+        ok, msg = set_filter_global(r, restored)
         if ok:
             check = get_filter_global(r)
             if (check and check.get("MacFilterEnable") == snap.get("MacFilterEnable")
@@ -423,8 +433,6 @@ def panic_menu():
             if not r:
                 print(C["ye"] + "  роутер не найден — снять панику не могу" + C["r"])
                 continue
-            if getattr(r, "preempted", None):
-                print(C["dim"] + f"  админ-сессия была занята ({r.preempted}) — перехватил" + C["r"])
             if not st:
                 print(C["dim"] + "  активной паники в state нет — проверяю роутер" + C["r"])
                 ok = rollback_panic(r, {}, log=print)
@@ -446,8 +454,6 @@ def _panic_start_flow():
     if not r:
         print(C["ye"] + "  роутер не найден — паника недоступна" + C["r"])
         return
-    if getattr(r, "preempted", None):
-        print(C["dim"] + f"  админ-сессия была занята ({r.preempted}) — перехватил" + C["r"])
     print(C["dim"] + "  читаю устройства из DHCP/ARP/Wi-Fi..." + C["r"])
     devs = [d for d in collect_devices(r) if not d["is_router"]]
     if not devs:
@@ -460,7 +466,11 @@ def _panic_start_flow():
     sel = ask(C["gr"] + "  цель> " + C["r"])
     if not sel:
         return
-    targets = _resolve_targets(sel.replace(",", " ").split(), devs)
+    tokens = sel.replace(",", " ").split()
+    if any(t.lower() in ("all", "все", "всё") for t in tokens) and not any(d["is_self"] for d in devs):
+        print("  Этот компьютер не опознан. За вторым роутером можно отключить всю подсеть. Выбери устройства по отдельности.")
+        return
+    targets = _resolve_targets(tokens, devs)
     if not targets:
         print(C["re"] + "  никого не выбрал" + C["r"])
         return

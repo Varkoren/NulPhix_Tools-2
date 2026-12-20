@@ -469,9 +469,12 @@ def preflight_block(r, domains, state):
 
 def push_block(app, domains):
     state0 = load_state() or {}
-    r = find_router(state0.get("gw"), log=print)
+    # если блок уже активен — работаем с тем же роутером (state.gw);
+    # иначе ищем панель в сети автоматически
+    preferred = state0.get("gw") if state_active(state0) else None
+    r = find_router(preferred, log=print)
     if not r:
-        print(C["ye"] + "  LuQUID-роутер не найден или admin/admin не принят" + C["r"])
+        print(C["ye"] + "  панель LuQUID не найдена или admin/admin не подошёл" + C["r"])
         return False
     print(C["dim"] + f"  gateway: {r.gw}" + C["r"])
     print(C["gr"] + "  вход выполнен" + C["r"])

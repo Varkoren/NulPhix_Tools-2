@@ -1,12 +1,14 @@
 # menu.py — главное меню разделов и подменю locker
 import re
+import shutil
+import sys
 import subprocess
 import time
 
-from .apps import APPS, filter_keywords, print_apps, resolve_app
-from .config import C, MAX_DNS_HOSTS, MAX_URL_RULES, STATE_FILE
-from .state import load_state, state_active
-from .util import ask
+from ..apps import APPS, filter_keywords, print_apps, resolve_app
+from ..config import C, MAX_DNS_HOSTS, MAX_URL_RULES, STATE_FILE
+from ..state import load_state, state_active
+from ..util import ask
 
 _TARGETS = []
 
@@ -36,14 +38,14 @@ def draw_locker_menu():
     print(C["dim"] + "  два контура: URL-фильтр роутера + DNS-таблица, откат из state.json" + C["r"])
     print(C["gr"] + "   1) скан моей сети (ARP)" + C["r"])
     print(C["gr"] + "   2) выбрать приложения для блока (можно несколько)" + C["r"])
-    print(C["gr"] + "   3) применить блок" + C["r"])
+    print(C["gr"] + "   3) применить блок (вход в панель admin/admin и запрет)" + C["r"])
     print(C["gr"] + "   4) снять блок (откат)" + C["r"])
     print(C["gr"] + "   0) назад" + C["r"])
 
 
 def locker_menu():
     global _TARGETS
-    from .locker import push_block, rollback
+    from ..locker import push_block, rollback
     while True:
         draw_locker_menu()
         st = load_state()
@@ -113,14 +115,14 @@ def locker_menu():
 def status_bar():
     parts = []
     try:
-        from .panic import status_line
+        from ..panic import status_line
         p = status_line()
         if p:
             parts.append(C["ye"] + p + C["r"])
     except Exception:
         pass
     try:
-        from .gate import load_gate
+        from ..gate import load_gate
         g = load_gate()
         if g:
             until = time.strftime("%H:%M", time.localtime(g["expires_at"]))
@@ -138,27 +140,51 @@ def status_bar():
 
 
 def draw_main_menu():
-    print()
-    print(C["cy"] + "  ╔══════════════════════════════════════════════════════╗" + C["r"])
-    print(C["cy"] + "  ║" + C["b"] + C["gr"] + "              NULPHYX  LOCKER  v2                  " + C["r"] + C["cy"] + "║" + C["r"])
-    print(C["cy"] + "  ╠══════════════════════════════════════════════════════╣" + C["r"])
+    from .logo import raster, render
+    cols, height = shutil.get_terminal_size(fallback=(80, 24))
+    width = min(54, max(16, cols - 5))
+    show_logo = sys.stdout.isatty() and "--no-intro" not in sys.argv and cols >= 75 and height >= 17
+    if show_logo:
+        width = min(width, cols - 31)
+
+    def border(left, right):
+        return C["cy"] + left + "═" * width + right + C["r"]
+
+    def entry(text):
+        return (C["cy"] + "║" + C["gr"] + text[:width].ljust(width)
+                + C["cy"] + "║" + C["r"])
+
+    panel = [border("╔", "╗"), entry("NULPHYX  SUITE".center(width)), border("╠", "╣")]
     rows = [
-        ("1", "locker", "блок приложений (URL + DNS) и откат"),
-        ("2", "wifi recon", "аудит: устройства, порты, слабый Wi-Fi/пароль"),
-        ("3", "panic", "аварийный рубильник интернета (MAC-фильтр)"),
-        ("4", "gate", "гостевой Wi-Fi: QR, ротация пароля, таймер"),
-        ("5", "watch", "сторож новых устройств в сети"),
-        ("6", "pulse", "ping-тест: роутер, DNS, интернет"),
-        ("7", "snapshot", "снимок конфига роутера и сравнение"),
-        ("8", "ideas", "adshield / focus / lock / журнал (идеи)"),
+        ("1", "locker", "блокировка и откат"),
+        ("2", "wifi recon", "устройства, порты и Wi-Fi"),
+        ("3", "panic", "MAC-фильтр и таймер"),
+        ("4", "gate", "гостевой Wi-Fi, QR и таймер"),
+        ("5", "watch", "новые устройства"),
+        ("6", "pulse", "роутер, DNS, интернет"),
+        ("7", "snapshot", "снимки и сравнение"),
+        ("8", "ideas", "adshield / focus / журнал"),
         ("0", "выход", ""),
     ]
     for key, name, desc in rows:
-        col = C["gr"]
-        line = f"  {key}) {name:<11} {desc}"
-        pad = max(0, 54 - len(line))
-        print(C["cy"] + "  ║" + C["r"] + col + line + C["r"] + " " * pad + C["cy"] + "║" + C["r"])
-    print(C["cy"] + "  ╚══════════════════════════════════════════════════════╝" + C["r"])
+        label = f"  {key}) {name:<11}"
+        panel.append(entry(label + (" " + desc if len(desc) + 17 <= width else "")))
+    panel.append(border("╚", "╝"))
+    art = []
+    art_width = 0
+    if show_logo:
+        pixels = raster(min(36, cols - width - 7), min(18, height - 4))
+        if pixels:
+            art = render(pixels)
+            art_width = len(pixels[0]) + 3
+    total = max(len(panel), len(art))
+    margin = " " * max(0, (cols - width - 2 - art_width) // 2)
+    print()
+    for y in range(total):
+        a = y - (total - len(art)) // 2
+        b = y - (total - len(panel)) // 2
+        logo = art[a] + "   " if 0 <= a < len(art) else " " * art_width
+        print(margin + logo + (panel[b] if 0 <= b < len(panel) else ""))
 
 
 def main_menu():
@@ -173,25 +199,25 @@ def main_menu():
         if choice in ("1", "locker"):
             locker_menu()
         elif choice in ("2", "recon", "wifi recon", "wifi"):
-            from .recon import recon_menu
+            from ..recon import recon_menu
             recon_menu()
         elif choice in ("3", "panic"):
-            from .panic import panic_menu
+            from ..panic import panic_menu
             panic_menu()
         elif choice in ("4", "gate"):
-            from .gate import gate_menu
+            from ..gate import gate_menu
             gate_menu()
         elif choice in ("5", "watch"):
-            from .extras import watch_menu
+            from ..extras import watch_menu
             watch_menu()
         elif choice in ("6", "pulse"):
-            from .extras import pulse_menu
+            from ..extras import pulse_menu
             pulse_menu()
         elif choice in ("7", "snapshot", "snap"):
-            from .extras import snapshot_menu
+            from ..extras import snapshot_menu
             snapshot_menu()
         elif choice in ("8", "ideas", "idea"):
-            from .extras import ideas_menu
+            from ..extras import ideas_menu
             ideas_menu()
         else:
             print(C["re"] + "  нет такого" + C["r"])

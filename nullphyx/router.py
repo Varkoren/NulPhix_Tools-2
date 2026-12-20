@@ -1,7 +1,6 @@
-# router.py — клиент панели LuQUID (Huawei/ZTE ONT): логин, перехват сессии, menuView/menuData
+# router.py — клиент панели LuQUID (Huawei/ZTE ONT): логин, menuView/menuData
 import base64
 import hashlib
-import html as html_lib
 import os
 import re
 import socket
@@ -13,12 +12,16 @@ import xml.etree.ElementTree as ET
 
 import requests
 
-from .config import ADMIN_PASS, ADMIN_USER, DEFAULT_GW
+from .config import ADMIN_PASS, ADMIN_USER, DEFAULT_GW, PANEL_IP
 
 requests.packages.urllib3.disable_warnings()
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
       "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
+
+# типовые адреса домашних роутеров/ONT (проверяются после шлюза по умолчанию)
+COMMON_PANELS = ("192.168.1.1", "192.168.0.1", "192.168.8.1",
+                 "192.168.100.1", "10.0.0.1")
 
 PUBKEY = """-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAodPTerkUVCYmv28SOfRV
@@ -32,7 +35,6 @@ nwIDAQAB
 
 OSSL_PUB = os.path.join(tempfile.gettempdir(), "nulphyx_luq_pub.pem")
 TOKEN_RE = re.compile(r'_sessionTmpToken\s*=\s*"((?:\\x[0-9a-fA-F]{2})+)"')
-PREEMPT_RE = re.compile(r'name=["\']?preempt_sessid["\']?\s+value=["\']?([0-9a-fA-F]+)')
 
 
 # --- вспомогательные разборы -------------------------------------------------
@@ -169,14 +171,7 @@ def tcp_open(ip, port=80, timeout=1.2):
 # --- клиент роутера ----------------------------------------------------------
 
 class Router:
-    """Одна сессия админки LuQUID с автоперелогином.
-
-    Особенность прошивки: одновременно разрешена только одна админ-сессия.
-    Если зайти с другого адреса (например, из-под Tenda / Wi-Fi Home 1),
-    роутер показывает страницу «Another user is configuring the device!»
-    и не пускает, пока не перехватить (preempt) чужую сессию.
-    Router.login() делает это автоматически.
-    """
+    """Клиент явно указанной панели. Занятую сессию не прерывает."""
 
     def __init__(self, gw, user=ADMIN_USER, password=ADMIN_PASS):
         self.gw = gw
@@ -184,7 +179,6 @@ class Router:
         self.user = user
         self.password = password
         self.s = None
-        self.preempted = None  # кто был выбит из админки (если был)
 
     # --- вход ---
 
@@ -197,13 +191,6 @@ class Router:
                          "Username": self.user, "_sessionTOKEN": sess})
         j = r.json()
         return bool(j.get("login_need_refresh"))
-
-    @staticmethod
-    def _preempt_label(home):
-        m = re.search(r'<label for="radio\d+">(.*?)</label>', home or "", re.S)
-        if not m:
-            return None
-        return html_lib.unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip()
 
     def _login_once(self):
         s = requests.Session()
@@ -219,29 +206,10 @@ class Router:
             if not sess or not self._post_creds(s, sess):
                 return "retry", None
             home = s.get(self.base + "/", timeout=10).text
-            label = None
             if "loginWrapper" in home:
-                if "preempt_sessid" not in home:
-                    return "retry", None
-                sids = list(dict.fromkeys(PREEMPT_RE.findall(home)))
-                if not sids:
-                    return "retry", None
-                label = self._preempt_label(home)
-                for sid in sids:
-                    s.post(self.base + "/?_type=loginData&_tag=login_preempt", timeout=8,
-                           data={"action": "preempt", "preempt_sessid": sid})
-                home = s.get(self.base + "/", timeout=10).text
-                if "loginWrapper" in home:
-                    if "preempt_sessid" in home:
-                        return "retry", None
-                    j2 = s.get(self.base + "/?_type=loginData&_tag=login_entry", timeout=8).json()
-                    if not j2.get("sess_token") or not self._post_creds(s, j2["sess_token"]):
-                        return "retry", None
-                    home = s.get(self.base + "/", timeout=10).text
-            if "loginWrapper" in home:
-                return "retry", None
+                return "busy", None
             self.s = s
-            return "ok", label
+            return "ok", None
         except requests.RequestException:
             return "retry", None
         except (ValueError, KeyError):
@@ -249,11 +217,10 @@ class Router:
 
     def login(self, retries=3):
         for attempt in range(retries):
-            status, label = self._login_once()
+            status, _ = self._login_once()
             if status == "ok":
-                self.preempted = label
                 return True
-            if status == "not_luq":
+            if status in ("not_luq", "busy"):
                 return False
             time.sleep(0.35 + attempt * 0.3)
         return False
@@ -340,37 +307,73 @@ class Router:
 
 
 def router_candidates(preferred=None):
-    dg = default_gateway()
+    """Адреса, где искать панель LuQUID.
+
+    Приоритет: адрес из state (preferred) → NULPHYX_ROUTER → PANEL_IP →
+    шлюз по умолчанию → типовые адреса домашних роутеров.
+    preferred и NULPHYX_ROUTER — жёсткая привязка (только этот адрес).
+    """
+    import ipaddress
+
+    def clean(value):
+        if not value:
+            return None
+        try:
+            ip = str(ipaddress.IPv4Address(str(value).strip()))
+        except (ipaddress.AddressValueError, ValueError):
+            return None
+        return None if ip.startswith("127.") else ip
+
+    if preferred:
+        ip = clean(preferred)
+        return [ip] if ip else []
+    if "NULPHYX_ROUTER" in os.environ:
+        ip = clean(os.environ.get("NULPHYX_ROUTER"))
+        return [ip] if ip else []
     out = []
-    for gw in (preferred, dg, DEFAULT_GW):
-        if gw and gw not in out:
-            out.append(gw)
-    if dg:
-        guess = ".".join(dg.split(".")[:3] + ["1"])
-        if guess not in out:
-            out.append(guess)
+
+    def add(value):
+        ip = clean(value)
+        if ip and ip not in out:
+            out.append(ip)
+
+    add(PANEL_IP)
+    add(default_gateway())
+    for ip in COMMON_PANELS:
+        add(ip)
     return out
 
 
-def find_router(preferred=None, log=None):
-    """Ищет основной LuQUID-роутер: state['gw'], текущий шлюз, 192.168.1.1, x.y.z.1.
+def probe_luq(ip, timeout=1.2):
+    """Быстрая проверка без входа: отвечает ли адрес как панель LuQUID."""
+    try:
+        r = requests.get(f"http://{ip}/?_type=loginData&_tag=login_entry",
+                         timeout=timeout, verify=False, headers={"User-Agent": UA})
+        j = r.json()
+        return isinstance(j, dict) and "sess_token" in j
+    except Exception:
+        return False
 
-    Нужно для работы из-под второго роутера (Tenda / Home 1): там default gateway
-    равен 192.168.0.1, а панель ONT живёт на 192.168.1.1.
-    """
-    dg = default_gateway()
-    for gw in router_candidates(preferred):
-        if not tcp_open(gw, 80, 1.2):
-            if log and gw != dg:
+
+def find_router(preferred=None, log=None):
+    """Ищет панель LuQUID и пробует вход ADMIN_USER/ADMIN_PASS (admin/admin)."""
+    candidates = router_candidates(preferred)
+    if not candidates:
+        if log:
+            log("  Некорректный IPv4 в NULPHYX_ROUTER. Укажи адрес панели или очисти переменную.")
+        return None
+    for gw in candidates:
+        if not tcp_open(gw, 80, timeout=0.6):
+            if log:
                 log(f"  {gw}: порт 80 закрыт — пропускаю")
             continue
-        r = Router(gw)
+        r = Router(gw)  # ADMIN_USER / ADMIN_PASS из config (admin/admin)
         if r.login():
-            if log and gw != dg:
-                log(f"  основной роутер найден: {gw} (шлюз по умолчанию {dg})")
-            if r.preempted:
-                log(f"  админ-сессия была занята ({r.preempted}) — перехватил управление")
+            if log:
+                log(f"  панель LuQUID: {gw} — вход {r.user}/{'*' * len(r.password)} выполнен")
             return r
         if log:
-            log(f"  {gw}: LuQUID не отвечает — пропускаю")
+            log(f"  {gw}: не панель LuQUID или {ADMIN_USER}/*** не подошёл")
+    if log:
+        log("  панель LuQUID не найдена (пробовал: " + ", ".join(candidates) + ")")
     return None

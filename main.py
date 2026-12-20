@@ -3,8 +3,8 @@
 import sys
 
 from nullphyx.config import C
-from nullphyx.menu import main_menu
-from nullphyx.ui import boot
+from nullphyx.cli.menu import main_menu
+from nullphyx.cli.ui import boot
 
 # Совместимость: старые скрипты/тесты могли импортировать функции из main.
 from nullphyx.router import (Router, check_header, default_gateway, find_router,  # noqa: F401

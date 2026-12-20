@@ -40,7 +40,8 @@ def ask(prompt, default=""):
     """input() с дефолтом и корректной обработкой Ctrl-C/Ctrl-D (возвращает None)."""
     suffix = f" [{default}]" if default not in (None, "") else ""
     try:
-        val = input(prompt + suffix + "> ").strip()
+        end = "" if prompt.endswith("> \033[0m") else "> "
+        val = input(prompt + suffix + end).strip()
     except (EOFError, KeyboardInterrupt):
         print()
         return None

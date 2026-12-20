@@ -169,7 +169,8 @@ def set_ap(r, ap_inst, enable, essid, psk, hidden=False, isolation=None, max_use
     if not after:
         return False, f"{ap_inst} пропал после записи", None
     ok = (after["enable"] == enable and after["essid"] == essid
-          and (after["psk"] == psk or not after["psk"]))
+          and after["psk"] == psk and after["hidden"] == hidden
+          and (isolation is None or after["raw"].get("VapIsolationEnable") == str(int(isolation))))
     if not ok:
         return False, (f"роутер не подтвердил: enable={int(after['enable'])} "
                        f"ssid={after['essid']!r}"), after
@@ -239,10 +240,8 @@ def start_gate(r, ssid, password, duration, rotate_every=0):
         "isolation": ap["raw"].get("VapIsolationEnable", "0"),
         "max_users": ap["raw"].get("MaxUserNum", "8"),
     }
-    ok, msg, _ = set_ap(r, GATE_AP, True, ssid, password, hidden=False,
-                        isolation=True, max_users=16)
-    if not ok:
-        return None, msg
+    if not ap["psk"] or "VapIsolationEnable" not in ap["raw"]:
+        return None, "не удалось сохранить исходный ключ или изоляцию AP2 для отката"
     now = int(time.time())
     st = {
         "token": uuid.uuid4().hex, "ap": GATE_AP, "ssid": ssid,
@@ -252,6 +251,15 @@ def start_gate(r, ssid, password, duration, rotate_every=0):
         "next_rotate": (now + int(rotate_every)) if rotate_every else 0,
         "rotations": 0,
     }
+    st["pending"] = True
+    save_json(GATE_FILE, st, private=True)
+    ok, msg, _ = set_ap(r, GATE_AP, True, ssid, password, hidden=False,
+                        isolation=True, max_users=16)
+    if not ok:
+        if not stop_gate(r, st):
+            return None, msg + ". Откат не подтверждён, повтори остановку Gate"
+        return None, msg
+    st.pop("pending")
     save_json(GATE_FILE, st, private=True)
     return st, ""
 
@@ -260,6 +268,8 @@ def rotate_gate_password(r, st=None):
     st = st or load_gate()
     if not st:
         return None, "гостевой Wi-Fi не запущен"
+    if st.get("pending") or st.get("gw") != r.gw:
+        return None, "проверь исходную панель и заверши откат"
     pw = gen_password()
     ok, msg, _ = set_ap(r, st.get("ap", GATE_AP), True, st["ssid"], pw)
     if not ok:
@@ -279,8 +289,11 @@ def stop_gate(r, st=None, log=print):
         remove_file(GATE_FILE)
         return True
     orig = st.get("orig") or {}
+    if st.get("gw") != r.gw or not orig.get("psk") or "essid" not in orig:
+        log("  Проверь исходную панель и сохранённые настройки AP2.")
+        return False
     ok, msg, _ = set_ap(r, st.get("ap", GATE_AP), bool(orig.get("enable", False)),
-                        orig.get("essid", "SSID2"), orig.get("psk", "!@#$%12345"),
+                        orig["essid"], orig["psk"],
                         hidden=bool(orig.get("hidden", False)),
                         isolation=(orig.get("isolation") == "1"),
                         max_users=orig.get("max_users", "8"))
@@ -336,7 +349,7 @@ def daemon_main(token):
                 continue
             pw, err = rotate_gate_password(r, st)
             if pw:
-                log(f"новый пароль: {pw}")
+                log("пароль гостевой сети обновлён")
             else:
                 log(f"не удалось: {err}; повтор через 30 с")
                 time.sleep(30)
@@ -352,6 +365,8 @@ def daemon_main(token):
 # --- интерфейс ---------------------------------------------------------------
 
 def _gate_brief(st):
+    if st.get("pending"):
+        return "Запись не подтверждена. Выполни откат через пункт 4."
     left = int(st.get("expires_at", 0) - time.time())
     rot = st.get("rotate_every") or 0
     tail = f"доступ до {fmt_clock(st['expires_at'])}"
@@ -385,6 +400,9 @@ def gate_menu():
         if choice == "1":
             _gate_start_flow()
         elif choice == "2":
+            if st and st.get("pending"):
+                print(_gate_brief(st))
+                continue
             if not st:
                 print(C["dim"] + "  гостевой доступ не запущен" + C["r"])
                 continue
