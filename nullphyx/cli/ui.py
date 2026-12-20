@@ -116,7 +116,7 @@ def write_logo():
                        + f"\033[38;5;157m {round(100*frame/14):3}%{RESET}")
         sys.stdout.write("".join(out))
         sys.stdout.flush()
-        time.sleep(max(0, 0.033 - (time.monotonic() - started)))
+        time.sleep(max(0, 0.055 - (time.monotonic() - started)))
     time.sleep(0.48)
 
 

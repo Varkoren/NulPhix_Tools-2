@@ -1,4 +1,28 @@
+import os
 import sys
+
+
+def _ensure_deps():
+    try:
+        import requests
+        return
+    except ModuleNotFoundError:
+        pass
+    if os.environ.get("NULPHYX_BOOTSTRAPPED") == "1":
+        print("Не хватает модуля requests. Установи: python3 -m pip install -r requirements.txt")
+        sys.exit(1)
+    here = os.path.dirname(os.path.abspath(__file__))
+    for rel in ((".venv", "bin", "python3"), (".venv", "bin", "python"),
+                (".venv", "Scripts", "python.exe")):
+        exe = os.path.join(here, *rel)
+        if os.path.isfile(exe) and os.path.abspath(exe) != os.path.abspath(sys.executable):
+            os.environ["NULPHYX_BOOTSTRAPPED"] = "1"
+            os.execv(exe, [exe, os.path.abspath(__file__), *sys.argv[1:]])
+    print("Не хватает модуля requests. Установи: python3 -m pip install -r requirements.txt")
+    sys.exit(1)
+
+
+_ensure_deps()
 
 from nullphyx.config import C
 from nullphyx.cli.menu import main_menu

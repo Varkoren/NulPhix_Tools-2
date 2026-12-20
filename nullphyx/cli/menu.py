@@ -132,6 +132,60 @@ def status_bar():
         print("  " + p)
 
 
+def draw_wifi_menu():
+    print()
+    print(C["cy"] + "  ┌─ WI-FI ─ все инструменты ─────────────────────────────┐" + C["r"])
+    print(C["dim"] + "  сеть, блокировки, аудит и открытые панели в одном месте" + C["r"])
+    print(C["gr"] + "   1) locker      блок приложений и откат" + C["r"])
+    print(C["gr"] + "   2) recon       устройства, порты и Wi-Fi" + C["r"])
+    print(C["gr"] + "   3) panic       MAC-фильтр и таймер" + C["r"])
+    print(C["gr"] + "   4) gate        гостевой Wi-Fi, QR и таймер" + C["r"])
+    print(C["gr"] + "   5) watch       новые устройства" + C["r"])
+    print(C["gr"] + "   6) pulse       роутер, DNS, интернет" + C["r"])
+    print(C["gr"] + "   7) snapshot    снимки и сравнение" + C["r"])
+    print(C["gr"] + "   8) ideas       adshield / focus / журнал" + C["r"])
+    print(C["gr"] + "   9) open door   открытые панели и сайты" + C["r"])
+    print(C["gr"] + "   0) назад" + C["r"])
+
+
+def wifi_menu():
+    while True:
+        draw_wifi_menu()
+        status_bar()
+        choice = ask(C["gr"] + "  wi-fi> " + C["r"])
+        if choice is None or choice == "0":
+            return
+        choice = choice.strip().lower()
+        if choice in ("1", "locker"):
+            locker_menu()
+        elif choice in ("2", "recon", "wifi recon"):
+            from ..recon import recon_menu
+            recon_menu()
+        elif choice in ("3", "panic"):
+            from ..panic import panic_menu
+            panic_menu()
+        elif choice in ("4", "gate"):
+            from ..gate import gate_menu
+            gate_menu()
+        elif choice in ("5", "watch"):
+            from ..extras import watch_menu
+            watch_menu()
+        elif choice in ("6", "pulse"):
+            from ..extras import pulse_menu
+            pulse_menu()
+        elif choice in ("7", "snapshot", "snap"):
+            from ..extras import snapshot_menu
+            snapshot_menu()
+        elif choice in ("8", "ideas", "idea"):
+            from ..extras import ideas_menu
+            ideas_menu()
+        elif choice in ("9", "open door", "door", "opendoor"):
+            from ..opendoor import opendoor_menu
+            opendoor_menu()
+        else:
+            print(C["re"] + "  нет такого" + C["r"])
+
+
 def draw_main_menu():
     from .logo import raster, render
     cols, height = shutil.get_terminal_size(fallback=(80, 24))
@@ -149,14 +203,8 @@ def draw_main_menu():
 
     panel = [border("╔", "╗"), entry("NULPHYX  SUITE".center(width)), border("╠", "╣")]
     rows = [
-        ("1", "locker", "блокировка и откат"),
-        ("2", "wifi recon", "устройства, порты и Wi-Fi"),
-        ("3", "panic", "MAC-фильтр и таймер"),
-        ("4", "gate", "гостевой Wi-Fi, QR и таймер"),
-        ("5", "watch", "новые устройства"),
-        ("6", "pulse", "роутер, DNS, интернет"),
-        ("7", "snapshot", "снимки и сравнение"),
-        ("8", "ideas", "adshield / focus / журнал"),
+        ("1", "wi-fi", "все инструменты и аудит"),
+        ("2", "open door", "открытые панели и сайты"),
         ("0", "выход", ""),
     ]
     for key, name, desc in rows:
@@ -189,28 +237,10 @@ def main_menu():
             print(C["gr"] + "\n  выхожу. bench warm." + C["r"])
             return
         choice = choice.strip().lower()
-        if choice in ("1", "locker"):
-            locker_menu()
-        elif choice in ("2", "recon", "wifi recon", "wifi"):
-            from ..recon import recon_menu
-            recon_menu()
-        elif choice in ("3", "panic"):
-            from ..panic import panic_menu
-            panic_menu()
-        elif choice in ("4", "gate"):
-            from ..gate import gate_menu
-            gate_menu()
-        elif choice in ("5", "watch"):
-            from ..extras import watch_menu
-            watch_menu()
-        elif choice in ("6", "pulse"):
-            from ..extras import pulse_menu
-            pulse_menu()
-        elif choice in ("7", "snapshot", "snap"):
-            from ..extras import snapshot_menu
-            snapshot_menu()
-        elif choice in ("8", "ideas", "idea"):
-            from ..extras import ideas_menu
-            ideas_menu()
+        if choice in ("1", "wifi", "wi-fi", "wi fi"):
+            wifi_menu()
+        elif choice in ("2", "open door", "door", "opendoor"):
+            from ..opendoor import opendoor_menu
+            opendoor_menu()
         else:
             print(C["re"] + "  нет такого" + C["r"])

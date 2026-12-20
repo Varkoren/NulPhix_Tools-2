@@ -25,7 +25,8 @@ class Intro(unittest.TestCase):
                     stream.seek(0)
                     stream.truncate()
                     menu.draw_main_menu()
-                    self.assertIn("locker", stream.getvalue())
+                    self.assertIn("wi-fi", stream.getvalue())
+                    self.assertIn("open door", stream.getvalue())
                     self.assertEqual("▀" in stream.getvalue(), cols >= 75)
 
     def test_skip(self):

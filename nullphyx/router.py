@@ -1,5 +1,7 @@
 import base64
+import getpass
 import hashlib
+import json
 import os
 import re
 import socket
@@ -11,9 +13,11 @@ import xml.etree.ElementTree as ET
 
 import requests
 
-from .config import ADMIN_PASS, ADMIN_USER, DEFAULT_GW, PANEL_IP
+from .config import ADMIN_PASS, ADMIN_USER, BASE_DIR, DEFAULT_GW, PANEL_IP
 
 requests.packages.urllib3.disable_warnings()
+
+CREDS_FILE = os.path.join(BASE_DIR, "credentials.json")
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
       "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
@@ -201,8 +205,10 @@ class Router:
             return "not_luq", None
 
     def login(self, retries=3):
+        self.last_status = None
         for attempt in range(retries):
             status, _ = self._login_once()
+            self.last_status = status
             if status == "ok":
                 return True
             if status in ("not_luq", "busy"):
@@ -336,24 +342,107 @@ def probe_luq(ip, timeout=1.2):
         return False
 
 
+def load_credentials():
+    try:
+        with open(CREDS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        user = str(data.get("user") or "").strip()
+        password = str(data.get("password") or "")
+        return {"user": user, "password": password} if user and password else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_credentials(user, password):
+    tmp = CREDS_FILE + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"user": user, "password": password}, f, indent=2)
+        os.replace(tmp, CREDS_FILE)
+        os.chmod(CREDS_FILE, 0o600)
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def credential_pairs():
+    pairs = []
+
+    def add(user, password):
+        if user and password and (user, password) not in pairs:
+            pairs.append((user, password))
+
+    add(os.environ.get("NULPHYX_USER", ""), os.environ.get("NULPHYX_PASS", ""))
+    saved = load_credentials()
+    if saved:
+        add(saved["user"], saved["password"])
+    add(ADMIN_USER, ADMIN_PASS)
+    return pairs
+
+
+def _can_prompt():
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, OSError):
+        return False
+
+
+def _prompt_credentials():
+    print("  admin/admin и сохранённые данные не подошли.")
+    print("  Введи логин и пароль от веб-панели роутера.")
+    user = input("  логин: ").strip() or ADMIN_USER
+    password = getpass.getpass("  пароль: ")
+    return user, password
+
+
 def find_router(preferred=None, log=None):
     candidates = router_candidates(preferred)
     if not candidates:
         if log:
             log("  Некорректный IPv4 в NULPHYX_ROUTER. Укажи адрес панели или очисти переменную.")
         return None
+    pairs = credential_pairs()
+    reachable = [gw for gw in candidates if tcp_open(gw, 80, timeout=0.6)]
     for gw in candidates:
-        if not tcp_open(gw, 80, timeout=0.6):
+        if gw not in reachable and log:
+            log(f"  {gw}: порт 80 закрыт — пропускаю")
+    any_busy = False
+    for gw in reachable:
+        busy = False
+        for user, password in pairs:
+            r = Router(gw, user, password)
+            if r.login(retries=1):
+                if log:
+                    log(f"  панель LuQUID: {gw} — вход {user}/{'*' * len(password)} выполнен")
+                return r
+            if getattr(r, "last_status", None) == "busy":
+                busy = True
+        if busy:
+            any_busy = True
             if log:
-                log(f"  {gw}: порт 80 закрыт — пропускаю")
-            continue
-        r = Router(gw)
-        if r.login():
+                log(f"  {gw}: панель занята другой активной сессией — закрой её в браузере")
+        elif log:
+            log(f"  {gw}: логин/пароль не подошёл (пробовал {len(pairs)} вариант(а))")
+    if reachable and not any_busy and _can_prompt():
+        user, password = _prompt_credentials()
+        if password:
+            for gw in reachable:
+                r = Router(gw, user, password)
+                if r.login(retries=1):
+                    if log:
+                        log(f"  панель LuQUID: {gw} — вход {user}/{'*' * len(password)} выполнен")
+                    if (user, password) != (ADMIN_USER, ADMIN_PASS):
+                        answer = input("  запомнить логин/пароль в credentials.json? (да/нет): ")
+                        if answer.strip().lower() in ("да", "yes", "y", "д"):
+                            save_credentials(user, password)
+                            if log:
+                                log(f"  сохранено: {CREDS_FILE}")
+                    return r
             if log:
-                log(f"  панель LuQUID: {gw} — вход {r.user}/{'*' * len(r.password)} выполнен")
-            return r
-        if log:
-            log(f"  {gw}: не панель LuQUID или {ADMIN_USER}/*** не подошёл")
+                log("  введённые логин/пароль тоже не подошли")
     if log:
         log("  панель LuQUID не найдена (пробовал: " + ", ".join(candidates) + ")")
     return None

@@ -64,21 +64,43 @@ class Suite(unittest.TestCase):
             self.assertEqual(router.router_candidates()[0], "192.0.2.9")
 
     def test_router_auto_login(self):
-        with patch.dict(os.environ, {}, clear=True), patch.object(router, "PANEL_IP", ""), patch.object(
+        with patch.dict(os.environ, {}, clear=True), patch.object(
+                router, "load_credentials", return_value=None), patch.object(
+                router, "PANEL_IP", ""), patch.object(
                 router, "default_gateway", return_value="192.168.0.1"), patch.object(
                 router, "COMMON_PANELS", ("192.168.1.1",)), patch.object(
                 router, "tcp_open", side_effect=lambda ip, port=80, timeout=1: ip == "192.168.1.1"), patch.object(
                 router, "Router") as ctor:
             ctor.return_value.login.return_value = True
             self.assertIs(router.find_router(None, log=lambda _: None), ctor.return_value)
-            ctor.assert_called_once_with("192.168.1.1")
-        with patch.dict(os.environ, {}, clear=True), patch.object(router, "PANEL_IP", ""), patch.object(
+            ctor.assert_called_once_with("192.168.1.1", router.ADMIN_USER, router.ADMIN_PASS)
+        with patch.dict(os.environ, {}, clear=True), patch.object(
+                router, "load_credentials", return_value=None), patch.object(
+                router, "PANEL_IP", ""), patch.object(
                 router, "default_gateway", return_value="192.168.0.1"), patch.object(
                 router, "COMMON_PANELS", ("192.168.1.1",)), patch.object(
                 router, "tcp_open", return_value=True), patch.object(router, "Router") as ctor:
             ctor.return_value.login.return_value = False
             self.assertIsNone(router.find_router(None, log=lambda _: None))
             self.assertEqual(ctor.call_count, 2)
+
+    def test_router_custom_credentials(self):
+        env = {"NULPHYX_USER": "root", "NULPHYX_PASS": "secret"}
+        with patch.dict(os.environ, env, clear=True), patch.object(
+                router, "load_credentials", return_value=None), patch.object(
+                router, "PANEL_IP", ""), patch.object(
+                router, "default_gateway", return_value="192.168.0.1"), patch.object(
+                router, "COMMON_PANELS", ()), patch.object(
+                router, "tcp_open", return_value=True), patch.object(router, "Router") as ctor:
+            ctor.return_value.login.return_value = True
+            self.assertIs(router.find_router(None, log=lambda _: None), ctor.return_value)
+            self.assertEqual(ctor.call_args.args, ("192.168.0.1", "root", "secret"))
+
+    def test_saved_credentials(self):
+        with patch.object(router, "CREDS_FILE", str(self.path)), patch.dict(os.environ, {}, clear=True):
+            router.save_credentials("user", "pass")
+            self.assertEqual(router.load_credentials(), {"user": "user", "password": "pass"})
+            self.assertEqual(os.stat(self.path).st_mode & 0o777, 0o600)
 
     def test_panic_reused_id(self):
         state = {"created": [{"inst_id": "1", "name": "NX_p01", "mac": "aa"}]}
