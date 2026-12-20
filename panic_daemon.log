@@ -1,0 +1,11 @@
+/Applications/code/hacktools/locker/.venv/lib/python3.9/site-packages/urllib3/__init__.py:35: NotOpenSSLWarning: urllib3 v2 only supports OpenSSL 1.1.1+, currently the 'ssl' module is compiled with 'LibreSSL 2.8.3'. See: https://github.com/urllib3/urllib3/issues/3020
+  warnings.warn(
+[19:52:32] сторож паники запущен
+[19:52:49] таймер истёк — возвращаю интернет
+[19:52:50] [19:52:50] [38;5;34m  [ 1/1] [0mNX-Test-Fake            [38;5;46m[снято][0m
+[19:52:51] [19:52:51] [38;5;34m  настройки MAC-фильтра возвращены[0m
+[19:52:51] паника снята, интернет возвращён
+/Applications/code/hacktools/locker/.venv/lib/python3.9/site-packages/urllib3/__init__.py:35: NotOpenSSLWarning: urllib3 v2 only supports OpenSSL 1.1.1+, currently the 'ssl' module is compiled with 'LibreSSL 2.8.3'. See: https://github.com/urllib3/urllib3/issues/3020
+  warnings.warn(
+[19:53:55] сторож паники запущен
+[19:54:07] состояние паники снято — выхожу
