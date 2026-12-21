@@ -19,6 +19,8 @@ from .util import ask
 requests.packages.urllib3.disable_warnings()
 
 OPEN_FILE = os.path.join(BASE_DIR, "open_doors.json")
+LINK_FILE = os.path.join(BASE_DIR, "open_door_link.json")
+AUDIT_FILE = os.path.join(BASE_DIR, "web_audit.json")
 
 # порт → ожидаемая схема; для остальных портов _fetch пробует обе
 WEB_PORTS = [
@@ -34,6 +36,8 @@ SSDP_MSG = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
             'MAN: "ssdp:discover"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n')
 MDNS_ADDR = ("224.0.0.251", 5353)
 MDNS_TYPES = ("_services._dns-sd._udp.local", "_http._tcp.local")
+HTTP_TIMEOUT = (2.0, 4.0)
+MAX_BODY_BYTES = 512 * 1024
 
 TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
 PASSWORD_RE = re.compile(r"<input[^>]+type\s*=\s*[\"']?password\b", re.I)
@@ -195,14 +199,133 @@ def _kind(door):
     return "denied"
 
 
+def _normalize_url(value):
+    """Return a safe HTTP(S) URL or raise ValueError for malformed input."""
+    raw = (value or "").strip()
+    if not raw:
+        raise ValueError("пустая ссылка")
+    if "://" not in raw:
+        raw = "https://" + raw
+    parts = urlsplit(raw)
+    if parts.scheme.lower() not in ("http", "https"):
+        raise ValueError("разрешены только http и https")
+    if not parts.hostname or parts.username or parts.password:
+        raise ValueError("ссылка должна содержать только hostname без логина и пароля")
+    try:
+        port = parts.port
+    except ValueError as exc:
+        raise ValueError("некорректный порт") from exc
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("некорректный порт")
+    host = parts.hostname
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = host
+    if parts.port:
+        netloc += f":{parts.port}"
+    return parts._replace(scheme=parts.scheme.lower(), netloc=netloc,
+                          fragment="").geturl()
+
+
+def _link_kind(item):
+    if item.get("error"):
+        return "no-http"
+    if item.get("auth") or item.get("status") in (401, 403):
+        return "auth"
+    if item.get("status") and item["status"] < 400:
+        return "open"
+    return "denied"
+
+
+def probe_link(value):
+    """Inspect one explicitly supplied URL without crawling or brute forcing."""
+    url = _normalize_url(value)
+    started = time.monotonic()
+    item = {"url": url, "final": "", "status": None, "title": "", "server": "",
+            "content_type": "", "auth": False, "redirects": [], "missing_headers": [],
+            "directory_listing": False, "tls": urlsplit(url).scheme == "https",
+            "error": "", "elapsed_ms": 0, "password_form": False,
+            "security_headers": {}}
+    try:
+        resp = requests.get(url, timeout=HTTP_TIMEOUT, verify=False, allow_redirects=True,
+                            stream=True, headers={"User-Agent": UA})
+        chunks, size = [], 0
+        for chunk in resp.iter_content(chunk_size=16384):
+            if not chunk:
+                continue
+            take = min(len(chunk), MAX_BODY_BYTES - size)
+            chunks.append(chunk[:take])
+            size += take
+            if size >= MAX_BODY_BYTES:
+                break
+        body = b"".join(chunks).decode(resp.encoding or "utf-8", "replace")
+        headers = {k.lower(): v for k, v in resp.headers.items()}
+        item.update(final=resp.url, status=resp.status_code, title=_title(body),
+                    server=(resp.headers.get("Server") or "")[:80],
+                    content_type=(resp.headers.get("Content-Type") or "")[:80],
+                    auth=bool(PASSWORD_RE.search(body)) or resp.status_code in (401, 403)
+                         or "www-authenticate" in headers,
+                    password_form=bool(PASSWORD_RE.search(body)),
+                    redirects=[r.url for r in resp.history] + ([resp.url] if resp.history else []),
+                    directory_listing=bool(re.search(r"<title>Index of /|Directory listing for /",
+                                                     body, re.I)))
+        final_scheme = urlsplit(resp.url).scheme.lower()
+        item["tls"] = final_scheme == "https"
+        required = ("strict-transport-security", "content-security-policy",
+                    "x-content-type-options", "x-frame-options", "referrer-policy")
+        item["security_headers"] = {header: headers.get(header, "") for header in required}
+        item["missing_headers"] = [header for header in required
+                                    if header not in headers and final_scheme == "https"]
+    except Exception as exc:
+        item["error"] = exc.__class__.__name__
+    flags = []
+    if item.get("status") and not item.get("tls"):
+        flags.append("без HTTPS")
+    if item.get("missing_headers"):
+        flags.append(f"нет security headers: {len(item['missing_headers'])}")
+    if item.get("directory_listing"):
+        flags.append("directory listing")
+    item["risk_flags"] = flags
+    item["security_score"] = max(
+        0,
+        100 - (25 if not item.get("tls") and item.get("status") else 0)
+        - 12 * len(item.get("missing_headers") or [])
+        - (30 if item.get("directory_listing") else 0),
+    )
+    item["elapsed_ms"] = round((time.monotonic() - started) * 1000)
+    item["kind"] = _link_kind(item)
+    item["audit"] = {
+        "https": bool(item.get("tls")),
+        "hsts": bool(item.get("security_headers", {}).get("strict-transport-security")),
+        "csp": bool(item.get("security_headers", {}).get("content-security-policy")),
+        "clickjacking": bool(item.get("security_headers", {}).get("x-frame-options"))
+        or "frame-ancestors" in item.get("security_headers", {}).get("content-security-policy", "").lower(),
+        "nosniff": bool(item.get("security_headers", {}).get("x-content-type-options")),
+        "referrer_policy": bool(item.get("security_headers", {}).get("referrer-policy")),
+        "password_form_tls": not item.get("password_form") or bool(item.get("tls")),
+        "redirect_chain": len(item.get("redirects") or []) <= 3,
+    }
+    return item
+
+
 def _try_fetch(ep, scheme):
     url = f"{scheme}://{ep['ip']}:{ep['port']}{ep.get('path') or '/'}"
     door = dict(ep, scheme=scheme, url=url, status=None, final="", title="",
                 server="", auth=False, error="", vendor=_vendor(ep.get("mac", "")))
     try:
-        resp = requests.get(url, timeout=3.0, verify=False, allow_redirects=True,
+        resp = requests.get(url, timeout=HTTP_TIMEOUT, verify=False, allow_redirects=True,
+                            stream=True,
                             headers={"User-Agent": UA})
-        body = (resp.text or "")[:200000]
+        chunks, size = [], 0
+        for chunk in resp.iter_content(chunk_size=16384):
+            if not chunk:
+                continue
+            take = min(len(chunk), MAX_BODY_BYTES - size)
+            chunks.append(chunk[:take])
+            size += take
+            if size >= MAX_BODY_BYTES:
+                break
+        body = b"".join(chunks).decode(resp.encoding or "utf-8", "replace")
         headers = {k.lower() for k in resp.headers}
         door.update(status=resp.status_code, final=resp.url,
                     title=_title(body), server=(resp.headers.get("Server") or "")[:60],
@@ -504,7 +627,8 @@ def _scan_web(targets, log):
                                       "name": t["name"], "mac": t["mac"]})
             except Exception:
                 pass
-    return sorted(endpoints, key=lambda e: (_ip_key(e["ip"]), e["port"]))
+    unique = {(e["ip"], e["port"]): e for e in endpoints}
+    return sorted(unique.values(), key=lambda e: (_ip_key(e["ip"]), e["port"]))
 
 
 def _fetch_all(endpoints):
@@ -529,9 +653,9 @@ def _diff_doors(prev, cur):
     new = {f"{d['ip']}:{d['port']}": d for d in (cur.get("doors") or [])}
     added = [new[k] for k in new if k not in old]
     gone = [old[k] for k in old if k not in new]
+    fields = ("title", "server", "status", "device", "vendor", "scheme", "final")
     changed = [new[k] for k in new if k in old and
-               (new[k].get("title") != old[k].get("title")
-                or _kind(new[k]) != _kind(old[k]))]
+               any(new[k].get(field) != old[k].get(field) for field in fields)]
     return {"new": added, "gone": gone, "changed": changed}
 
 
@@ -550,6 +674,7 @@ def scan_open_doors(deep=False, log=print):
         extra = _ssdp_endpoints(ssdp, known)
         if extra:
             doors += _fetch_all(extra)
+    doors = list({(d.get("ip"), d.get("port"), d.get("scheme")): d for d in doors}.values())
     doors.sort(key=lambda d: (_ip_key(d["ip"]), d["port"]))
     result = {"ts": int(time.time()), "gw": gw, "deep": bool(deep),
               "targets": len(targets), "lan": lan, "doors": doors,
@@ -684,6 +809,114 @@ def show_changes():
     _print_changes(result["changes"])
 
 
+def _print_link(item):
+    if not item:
+        print(C["ye"] + "  ссылок ещё не проверяли" + C["r"])
+        return
+    labels = {"open": "ДОСТУПЕН", "auth": "ТРЕБУЕТ ВХОД", "denied": "ЗАКРЫТ",
+              "no-http": "НЕТ ОТВЕТА"}
+    kind = item.get("kind") or _link_kind(item)
+    print()
+    print(C["cy"] + "  ┌─ LINK CHECK ─ проверка сайта по ссылке ──────────────┐" + C["r"])
+    print(C["gr"] + f"  {labels.get(kind, kind.upper())}  {item.get('url', '')}" + C["r"])
+    if item.get("error"):
+        print(C["re"] + f"  ошибка: {item['error']}" + C["r"])
+        return
+    print(C["dim"] + f"  итог: {item.get('final') or item.get('url')}" + C["r"])
+    print(C["dim"] + f"  HTTP {item.get('status')} · {item.get('content_type') or 'тип не указан'}"
+          f" · {item.get('elapsed_ms', 0)} мс · security-score "
+          f"{item.get('security_score', 0)}/100" + C["r"])
+    if item.get("title"):
+        print(C["dim"] + f"  title: {item['title']}" + C["r"])
+    if item.get("server"):
+        print(C["dim"] + f"  server: {item['server']}" + C["r"])
+    redirects = item.get("redirects") or []
+    if redirects:
+        print(C["ye"] + f"  redirect-chain: {len(redirects)}" + C["r"])
+        for target in redirects:
+            print(C["dim"] + f"    → {target}" + C["r"])
+    missing = item.get("missing_headers") or []
+    if missing:
+        print(C["ye"] + "  отсутствуют security headers: " + ", ".join(missing) + C["r"])
+    if item.get("directory_listing"):
+        print(C["re"] + "  обнаружен признак directory listing" + C["r"])
+    if item.get("risk_flags"):
+        print(C["ye"] + "  risk-flags: " + ", ".join(item["risk_flags"]) + C["r"])
+
+
+def check_link():
+    value = ask(C["gr"] + "  url> " + C["r"])
+    if value is None:
+        return
+    try:
+        item = probe_link(value)
+    except ValueError as exc:
+        print(C["re"] + f"  некорректная ссылка: {exc}" + C["r"])
+        return
+    save_json(LINK_FILE, item)
+    _print_link(item)
+
+
+def show_last_link():
+    _print_link(load_json(LINK_FILE))
+
+
+def _print_audit(item):
+    if not item:
+        print(C["ye"] + "  web-аудитов ещё не было" + C["r"])
+        return
+    print()
+    print(C["cy"] + "  ┌─ WEB AUDIT ─ defensive security check ────────────────┐" + C["r"])
+    print(C["gr"] + f"  {item.get('url', '')}  ·  score {item.get('security_score', 0)}/100"
+          + C["r"])
+    labels = {
+        "https": "HTTPS",
+        "hsts": "HSTS",
+        "csp": "Content-Security-Policy",
+        "clickjacking": "clickjacking protection",
+        "nosniff": "X-Content-Type-Options",
+        "referrer_policy": "Referrer-Policy",
+        "password_form_tls": "password form over TLS",
+        "redirect_chain": "redirect chain",
+    }
+    audit = item.get("audit") or {}
+    for key, label in labels.items():
+        passed = bool(audit.get(key))
+        mark = "PASS" if passed else "FAIL"
+        color = C["gr"] if passed else C["re"]
+        print(color + f"  {mark:<4} {label}" + C["r"])
+    if item.get("error"):
+        print(C["re"] + f"  ошибка запроса: {item['error']}" + C["r"])
+
+
+def web_audit_menu():
+    while True:
+        print()
+        print(C["cy"] + "  ┌─ WEB AUDIT ─ проверка разрешённых сайтов ────────────┐" + C["r"])
+        print(C["dim"] + "  пассивная проверка. Нет brute force, обхода входа и exploit-кода." + C["r"])
+        print(C["gr"] + "   1) полный аудит сайта по ссылке" + C["r"])
+        print(C["gr"] + "   2) показать последний аудит" + C["r"])
+        print(C["gr"] + "   0) назад" + C["r"])
+        choice = ask(C["gr"] + "  audit> " + C["r"])
+        if choice is None or choice == "0":
+            return
+        if choice == "1":
+            value = ask(C["gr"] + "  url> " + C["r"])
+            if value is None:
+                continue
+            try:
+                item = probe_link(value)
+            except ValueError as exc:
+                print(C["re"] + f"  некорректная ссылка: {exc}" + C["r"])
+                continue
+            save_json(AUDIT_FILE, item)
+            _print_audit(item)
+        elif choice == "2":
+            _print_audit(load_json(AUDIT_FILE))
+        else:
+            print(C["re"] + "  нет такого" + C["r"])
+
+
 def export_report():
     result = load_json(OPEN_FILE)
     if not result:
@@ -697,14 +930,16 @@ def export_report():
              f"- найдено дверей: {len(result.get('doors') or [])}", ""]
     doors = result.get("doors") or []
     if doors:
+        def cell(value):
+            return str(value or "").replace("|", r"\|").replace("\n", " ").replace("\r", " ")
+
         lines += ["| Статус | URL | Тип | Вендор | Заголовок | Сервер |",
                   "| --- | --- | --- | --- | --- | --- |"]
         for d in doors:
             status = {"open": "ОТКРЫТО", "auth": "вход"}.get(_kind(d), "закрыто")
-            lines.append("| {} | {} | {} | {} | {} | {} |".format(
-                status, d["url"], d.get("device", ""), d.get("vendor", ""),
-                (d.get("title") or "").replace("|", "/"),
-                (d.get("server") or "").replace("|", "/")))
+            values = (status, d["url"], d.get("device", ""), d.get("vendor", ""),
+                      d.get("title", ""), d.get("server", ""))
+            lines.append("| " + " | ".join(cell(value) for value in values) + " |")
     for title, key in (("Сервисы", "services"), ("UPnP/SSDP", "ssdp"),
                        ("mDNS", "mdns")):
         items = result.get(key) or []
@@ -720,6 +955,27 @@ def export_report():
                 detail = ", ".join(item.get("services") or [])
             where = f"{item.get('ip', '')}:{item.get('port', '')}".rstrip(":")
             lines.append(f"- {where} — {detail}".rstrip(" —"))
+    link = load_json(LINK_FILE)
+    if link:
+        lines += ["", "## Последняя проверка ссылки", "",
+                  f"- verdict: {link.get('kind', 'unknown')}",
+                  f"- URL: {link.get('url', '')}",
+                  f"- итоговый URL: {link.get('final') or link.get('url', '')}",
+                  f"- HTTP: {link.get('status') or 'нет ответа'}",
+                  f"- redirect-chain: {len(link.get('redirects') or [])}",
+                  f"- security-score: {link.get('security_score', 0)}/100"]
+        if link.get("missing_headers"):
+            lines.append("- отсутствующие security headers: " +
+                         ", ".join(link["missing_headers"]))
+        if link.get("risk_flags"):
+            lines.append("- risk-flags: " + ", ".join(link["risk_flags"]))
+    audit = load_json(AUDIT_FILE)
+    if audit:
+        lines += ["", "## Web Audit", "",
+                  f"- URL: {audit.get('url', '')}",
+                  f"- security-score: {audit.get('security_score', 0)}/100"]
+        for key, passed in (audit.get("audit") or {}).items():
+            lines.append(f"- {key}: {'PASS' if passed else 'FAIL'}")
     path = os.path.join(BASE_DIR, time.strftime("open_doors_%Y%m%d_%H%M%S.md"))
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
@@ -743,6 +999,9 @@ def opendoor_menu():
         print(C["gr"] + "   4) только ссылки (сайты)" + C["r"])
         print(C["gr"] + "   5) что изменилось с прошлого скана" + C["r"])
         print(C["gr"] + "   6) экспорт отчёта (Markdown)" + C["r"])
+        print(C["gr"] + "   7) проверить сайт по ссылке" + C["r"])
+        print(C["gr"] + "   8) показать последнюю проверку ссылки" + C["r"])
+        print(C["gr"] + "   9) web audit — пассивная проверка сайта" + C["r"])
         print(C["gr"] + "   0) назад" + C["r"])
         choice = ask(C["gr"] + "  door> " + C["r"])
         if choice is None or choice == "0":
@@ -759,5 +1018,11 @@ def opendoor_menu():
             show_changes()
         elif choice == "6":
             export_report()
+        elif choice == "7":
+            check_link()
+        elif choice == "8":
+            show_last_link()
+        elif choice == "9":
+            web_audit_menu()
         else:
             print(C["re"] + "  нет такого" + C["r"])

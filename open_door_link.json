@@ -1,0 +1,18 @@
+{
+  "url": "https://act-exam-practise.vercel.app/",
+  "final": "https://act-exam-practise.vercel.app/",
+  "status": 200,
+  "title": "ACT Practise",
+  "server": "Vercel",
+  "content_type": "text/html; charset=utf-8",
+  "auth": false,
+  "redirects": [],
+  "missing_headers": [],
+  "directory_listing": false,
+  "tls": true,
+  "error": "",
+  "elapsed_ms": 322,
+  "risk_flags": [],
+  "security_score": 100,
+  "kind": "open"
+}

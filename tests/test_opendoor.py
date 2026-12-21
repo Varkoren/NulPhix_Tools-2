@@ -1,5 +1,6 @@
 import struct
 import unittest
+from unittest.mock import patch
 
 from nullphyx import opendoor
 
@@ -76,6 +77,37 @@ class OpenDoor(unittest.TestCase):
         self.assertEqual([d["url"] for d in ch["changed"]], ["a"])
         self.assertEqual([d["url"] for d in ch["gone"]], ["b"])
         self.assertIsNone(opendoor._diff_doors({}, cur))
+
+    def test_link_normalization(self):
+        self.assertEqual(opendoor._normalize_url("example.com/a#fragment"),
+                         "https://example.com/a")
+        with self.assertRaises(ValueError):
+            opendoor._normalize_url("ftp://example.com")
+        with self.assertRaises(ValueError):
+            opendoor._normalize_url("https://user:pass@example.com")
+
+    def test_link_probe(self):
+        class Response:
+            status_code = 200
+            url = "https://example.com/"
+            encoding = "utf-8"
+            history = []
+            headers = {
+                "Content-Type": "text/html",
+                "Server": "test-server",
+            }
+
+            def iter_content(self, chunk_size=16384):
+                return iter([b"<title>Example</title>"])
+
+        with patch.object(opendoor.requests, "get", return_value=Response()):
+            item = opendoor.probe_link("https://example.com")
+        self.assertEqual(item["kind"], "open")
+        self.assertEqual(item["title"], "Example")
+        self.assertIn("content-security-policy", item["missing_headers"])
+        self.assertTrue(item["audit"]["https"])
+        self.assertFalse(item["audit"]["csp"])
+        self.assertTrue(item["audit"]["password_form_tls"])
 
 
 if __name__ == "__main__":
